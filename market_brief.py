@@ -7,6 +7,7 @@ from statistics import median, quantiles
 from typing import Literal
 from urllib.parse import quote
 
+from groq import APIConnectionError, APIStatusError
 from pydantic import BaseModel, ConfigDict, Field
 
 from jobs import JobPage
@@ -119,10 +120,12 @@ def extract_skills(page, model):
                      "Include every provided posting_id once, even if its skill list is empty."),
                     ("human", json.dumps([{"posting_id": i, "excerpt": text} for i, text in batch.items()])),
                 ])
-                ids = [item.posting_id for item in prediction.postings]
+                ids = [item.posting_id for item in prediction.postings] if isinstance(prediction, SkillBatch) else []
                 if len(ids) != len(batch) or set(ids) != set(batch):
                     prediction = None
-            except Exception:
+            except (APIConnectionError, APIStatusError):
+                model = None
+            except (ValueError, TypeError):
                 prediction = None
         if prediction is None:
             failed += 1

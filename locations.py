@@ -81,6 +81,26 @@ def suggest(value, limit=8):
     return [place.public() for _, _, _, place in matches[:limit]]
 
 
+def resolve_exact(value):
+    query = normalise(value)
+    candidates = []
+    for place, names, _ in SEARCH_INDEX:
+        if not any(query == name or query.startswith(name + " ") for name in names):
+            continue
+        regions = (place.region, place.region_code) if place.kind == "city" else ("",)
+        countries = (("", "US", "USA", "United States") if place.country == "us"
+                     else ("", "IN", "India"))
+        variants = {normalise(" ".join((name, region, country)))
+                    for name in names for region in ("", *regions) for country in countries}
+        if query in variants:
+            candidates.append(place)
+    if len(candidates) == 1:
+        return candidates[0]
+    if len(candidates) > 1:
+        raise ValueError("Several places match this location. Edit the request and select the correct city or region.")
+    raise ValueError("Choose a supported city or region in India or the United States.")
+
+
 def contains_phrase(haystack, needle):
     return f" {normalise(needle)} " in f" {haystack} "
 

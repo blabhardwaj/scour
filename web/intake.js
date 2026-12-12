@@ -343,7 +343,14 @@ runSearch.addEventListener("click", async () => {
     displayResearch(data);
     researchStatus.textContent = "Search saved.";
   } catch (problem) {
-    if (reviewed === id) researchStatus.textContent = problem.message;
+    if (reviewed === id) {
+      if (problem.status === 401) {
+        showAuth();
+        return;
+      }
+      const saved = briefPanel.hidden ? "" : " Your last saved brief is still available.";
+      researchStatus.textContent = problem.message + saved;
+    }
   } finally {
     if (reviewed === id) runSearch.disabled = false;
   }
@@ -423,8 +430,10 @@ async function api(path, method = "GET", payload) {
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });
   if (!response.ok) {
-    const data = await response.json();
-    const problem = new Error(typeof data.detail === "string" ? data.detail : "Check the fields and try again.");
+    const data = await response.json().catch(() => null);
+    const message = response.status >= 500 ? "The workspace could not complete the request. Try again." :
+      "Check the fields and try again.";
+    const problem = new Error(typeof data?.detail === "string" ? data.detail : message);
     problem.status = response.status;
     throw problem;
   }

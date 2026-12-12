@@ -2,6 +2,8 @@ from datetime import datetime, timezone
 import json
 from types import SimpleNamespace
 
+from groq import RateLimitError
+import httpx
 from jobs import JobPage, JobPosting, JobQuery, PayRange
 from market_brief import Mentions, SkillBatch, build_brief, markdown
 
@@ -98,3 +100,17 @@ def test_invalid_model_batch_uses_local_skills():
     assert brief.fallback_batches == 1
     assert {item.label for item in brief.skills} == {"Python", "PostgreSQL"}
     assert all(item.confidence == "Low" for item in brief.skills)
+
+
+def test_groq_outage_falls_back_for_remaining_batches_without_more_calls():
+    class Unavailable(FakeExtractor):
+        def invoke(self, messages):
+            self.batches.append(messages)
+            response = httpx.Response(429, request=httpx.Request("POST", "https://api.groq.com/"))
+            raise RateLimitError("rate limited", response=response, body=None)
+
+    model = Unavailable()
+    brief = build_brief(page([listing(i) for i in range(13)]), model, NOW)
+    assert len(model.batches) == 1
+    assert brief.fallback_batches == 3
+    assert all(item.count == 13 for item in brief.skills)

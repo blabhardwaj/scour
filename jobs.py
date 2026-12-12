@@ -72,7 +72,10 @@ class JobPage(BaseModel):
 
 
 class JobsError(Exception):
-    pass
+    def __init__(self, message, *, status_code=503, retry_after=None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after = retry_after
 
 
 def tokens(text):
@@ -283,6 +286,9 @@ def search_boards(query, providers, *, enrich=True, broaden_below=None, place=No
                 postings[posting.id] = posting
                 links.add(posting.url)
     if not checked:
+        if errors and all(error == "HTTP 429" for error in errors.values()):
+            raise JobsError("Employer boards are rate-limiting requests. Wait before running this search again.",
+                            status_code=429)
         raise JobsError("All configured employer boards failed.")
     initial_matches = None
     if broaden_below is not None:

@@ -3,6 +3,8 @@ from langgraph.types import Command
 
 from app import app
 from intake import Request, build_graph
+from jobs import JobPage, JobQuery, JobsError
+from market_brief import build_brief
 from research import ResearchResult
 
 
@@ -33,10 +35,13 @@ def test_vague_replies_stop():
 
 def test_web_intake(tmp_path, monkeypatch):
     monkeypatch.setenv("SCOUR_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr("app.run_research", lambda request: ResearchResult(
+    query = JobQuery(country="us", title="Civil engineer", location="Austin", max_age_days=30, page=1, page_size=30)
+    brief = build_brief(JobPage(query=query, provider_count=0, postings=[], skipped=0))
+    mock_result = ResearchResult(
         window_days=30, matched=0, checked=["Sample"], board_errors={},
-        detail_errors=0, with_pay=0, evidence=[],
-    ))
+        detail_errors=0, with_pay=0, evidence=[], brief=brief,
+    )
+    monkeypatch.setattr("app.run_research", lambda request: mock_result)
     credentials = {"email": "manager@example.test", "password": "test password only"}
     with TestClient(app) as client:
         assert "Who are you hiring?" in client.get("/").text
@@ -89,6 +94,17 @@ def test_web_intake(tmp_path, monkeypatch):
         assert client.post(url, json=answers).status_code == 409
         assert client.post(search_url + "/research").json()["matched"] == 0
         assert client.get(search_url + "/research").json()["checked"] == ["Sample"]
+        saved_brief = client.get(search_url + "/research/export/json").json()
+
+        def rate_limited(request):
+            raise JobsError("Wait 12 seconds before trying again.", status_code=429, retry_after=12)
+
+        monkeypatch.setattr("app.run_research", rate_limited)
+        retry = client.post(search_url + "/research")
+        assert retry.status_code == 429 and retry.headers["Retry-After"] == "12"
+        assert client.get(search_url + "/research/export/json").json() == saved_brief
+        monkeypatch.setattr("app.run_research", lambda request: mock_result)
+        assert client.post(search_url + "/research").status_code == 200
         revised = client.put(search_url, json={**values, "location": "Dallas"})
         assert revised.status_code == 200
         assert revised.json()["id"] == broad["id"]

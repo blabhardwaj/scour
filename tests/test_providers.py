@@ -72,6 +72,14 @@ def test_ashby_timeout(monkeypatch):
             Ashby(client).search(query())
 
 
+def test_all_boards_rate_limited(monkeypatch):
+    monkeypatch.setattr(jobs, "EMPLOYERS", {"sample": "Sample"})
+    with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(429))) as client:
+        with pytest.raises(JobsError) as exc:
+            Ashby(client).search(query())
+    assert exc.value.status_code == 429
+
+
 def test_combined_search_fetches_details_only_for_matching_records(monkeypatch):
     monkeypatch.setattr(jobs, "EMPLOYERS", {"sample": "Sample"})
     monkeypatch.setattr(jobs, "GREENHOUSE_EMPLOYERS", {"company": "Company"})

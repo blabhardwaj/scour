@@ -309,6 +309,7 @@ async def research(thread_id: UUID, request: HTTPRequest, user=Depends(session_u
             connection.execute("UPDATE searches SET updated=? WHERE id=?", (now(), key))
         return result
     except JobsError as error:
-        raise HTTPException(503, str(error)) from None
+        headers = {"Retry-After": str(error.retry_after)} if error.retry_after is not None else None
+        raise HTTPException(error.status_code, str(error), headers=headers) from None
     finally:
         active.discard(key)
