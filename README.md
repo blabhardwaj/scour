@@ -13,11 +13,18 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 .venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8502
 ~~~
 
-Open http://127.0.0.1:8502 and create an account with a password of at least 12 characters. Choose a city or region from the suggestions to save its country and region with the request. The bundled GeoNames data covers India and the United States and requires no API key. See data/README.md for attribution. Start a search with Data analyst in Bengaluru for direct review or Engineer in Texas for clarification. Submitted requests persist and appear in Saved searches. Use the status filter to locate archived searches and restore them. A page reload clears unsubmitted inputs.
+Open http://127.0.0.1:8502 and create an account with a password of at least 12 characters. Choose a city or region from the suggestions to save its country and region with the request. The bundled GeoNames data covers India and the United States and requires no API key. See [location data attribution](data/README.md). Submitted requests persist in Saved searches. The status filter lets you find and restore archived searches. A page reload clears unsubmitted inputs.
 
 Accounts, sessions and LangGraph checkpoints use SQLite files under the ignored .local directory. Set SCOUR_DATA_DIR to use a different private directory. Use a single Uvicorn worker for this local implementation. Before any shared deployment, configure HTTPS and secure cookies with SCOUR_SECURE_COOKIE=1, persistent storage and login protection. Accounts currently have individual workspaces without invitations or role permissions.
 
-The offline flow works without credentials. To run research, configure GROQ_API_KEY. Keep values in the local .env file. Never put real values in .env.example.
+Sign-in, location selection and clarification work offline. To run research, set `GROQ_API_KEY` in your local `.env` before starting Uvicorn. Keep `.env.example` free of credentials.
+
+## Review the two paths
+
+1. Enter **Software engineer**, select **Bengaluru, Karnataka, India**, and review the scope. The request goes straight to **Run search**.
+2. Enter **Engineer**, select **Texas, United States**, and review the scope. Answer the role and location questions with **Software engineer** and **Austin, Texas, United States**. Then run the search.
+
+Open the saved brief from the dashboard. Numbered references jump to the underlying postings. Download either format from the brief. Board coverage and pay availability vary between runs. A failed rerun leaves the last saved brief available.
 
 ## Test
 
