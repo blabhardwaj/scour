@@ -1,0 +1,153 @@
+{
+  "window_days": 60,
+  "matched": 4,
+  "checked": [
+    "Commure",
+    "Kong",
+    "OpenAI",
+    "Sarvam",
+    "Saronic",
+    "Snowflake",
+    "SpotDraft",
+    "Databricks",
+    "Stripe",
+    "Zynga",
+    "Rubrik",
+    "MongoDB"
+  ],
+  "board_errors": {},
+  "detail_errors": 0,
+  "with_pay": 0,
+  "evidence": [
+    {
+      "title": "Senior Software Engineer - Product Platform",
+      "employer": "Saronic",
+      "location": "Austin, TX",
+      "source": "Ashby",
+      "published": "2026-12-01T20:01:06.948000Z",
+      "url": "https://jobs.ashbyhq.com/saronic/d2df8a36-c628-4f39-9b18-f1ca9cc603ac",
+      "pay": null
+    },
+    {
+      "title": "Forward Deployed Software Engineer",
+      "employer": "Saronic",
+      "location": "Austin, TX",
+      "source": "Ashby",
+      "published": "2026-10-21T17:11:45.594000Z",
+      "url": "https://jobs.ashbyhq.com/saronic/f33184f4-52ef-4b75-b644-2a7d6d525118",
+      "pay": null
+    },
+    {
+      "title": "Senior Forward Deployed Software Engineer",
+      "employer": "Saronic",
+      "location": "Austin, TX",
+      "source": "Ashby",
+      "published": "2026-10-21T17:08:25.799000Z",
+      "url": "https://jobs.ashbyhq.com/saronic/76a91bbc-76a7-4987-a6a3-0f3849f644d9",
+      "pay": null
+    },
+    {
+      "title": "Senior / Staff Robotics Security Software Engineer",
+      "employer": "Saronic",
+      "location": "Austin, TX",
+      "source": "Ashby",
+      "published": "2026-10-14T14:14:13.861000Z",
+      "url": "https://jobs.ashbyhq.com/saronic/b43cbabb-fa07-458c-bbca-666ca8e734b3",
+      "pay": null
+    }
+  ],
+  "initial_matches": 1,
+  "brief": {
+    "role": "Software engineer",
+    "location": "Austin, Texas, United States",
+    "generated_at": "2026-12-12T21:26:21.144926Z",
+    "window_days": 60,
+    "initial_matches": 1,
+    "matched_postings": 4,
+    "analysed_postings": 4,
+    "recent_7_days": {
+      "label": "Published in the last seven days",
+      "count": 0,
+      "confidence": "Low",
+      "evidence": []
+    },
+    "top_employers": [
+      {
+        "label": "Saronic",
+        "count": 4,
+        "confidence": "Low",
+        "evidence": [
+          1,
+          2,
+          3,
+          4
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "label": "AWS",
+        "count": 1,
+        "confidence": "Low",
+        "evidence": [
+          1
+        ]
+      },
+      {
+        "label": "Kubernetes",
+        "count": 1,
+        "confidence": "Low",
+        "evidence": [
+          1
+        ]
+      }
+    ],
+    "skill_postings": 4,
+    "fallback_batches": 1,
+    "pay_reported": 0,
+    "pay_band": null,
+    "hiring_outlook": "Insufficient evidence",
+    "outlook_confidence": "Low",
+    "outlook_reason": "Fewer than 10 postings were reviewed.",
+    "summary": "4 postings were analysed across 12 employer boards. 0 of 4 carried structured pay ranges (0%).",
+    "recommended_title": "Senior Software Engineer - Product Platform",
+    "recommended_skills": [
+      "AWS",
+      "Kubernetes"
+    ],
+    "boards": [
+      "Commure",
+      "Kong",
+      "OpenAI",
+      "Sarvam",
+      "Saronic",
+      "Snowflake",
+      "SpotDraft",
+      "Databricks",
+      "Stripe",
+      "Zynga",
+      "Rubrik",
+      "MongoDB"
+    ],
+    "notes": [
+      "These findings describe the configured employer boards. Candidate supply and total market openings are unknown.",
+      "The window expanded from 30 days after 1 matches.",
+      "Local skill matching was used for 1 excerpt batches.",
+      "Skills reflect posting excerpts. A skill can appear at most once per posting.",
+      "The pay band uses the middle half of the range midpoints for one currency and pay period.",
+      "A pay band requires at least five postings with comparable structured pay."
+    ],
+    "clarifications": [
+      {
+        "role": "Software engineer",
+        "location": "Austin, Texas, United States"
+      }
+    ],
+    "clarification_questions": [
+      {
+        "role": "Which specialisation? For example, civil engineer.",
+        "location": "Confirm the location or narrow it to a city."
+      }
+    ]
+  }
+}

@@ -1,0 +1,397 @@
+{
+  "window_days": 60,
+  "matched": 21,
+  "checked": [
+    "Commure",
+    "Kong",
+    "OpenAI",
+    "Sarvam",
+    "Saronic",
+    "Snowflake",
+    "SpotDraft",
+    "Databricks",
+    "Stripe",
+    "Zynga",
+    "Rubrik",
+    "MongoDB"
+  ],
+  "board_errors": {},
+  "detail_errors": 0,
+  "with_pay": 0,
+  "evidence": [
+    {
+      "title": "Senior Software Engineer, Cortex Tools",
+      "employer": "Snowflake",
+      "location": "IN-Bangalore-MSO",
+      "source": "Ashby",
+      "published": "2026-12-10T09:19:17.219000Z",
+      "url": "https://jobs.ashbyhq.com/snowflake/96d20061-a887-44a4-87e7-1a033e68f2ff",
+      "pay": null
+    },
+    {
+      "title": "Software Engineer 2",
+      "employer": "Kong",
+      "location": "Bangalore, India",
+      "source": "Ashby",
+      "published": "2026-12-07T08:49:54.027000Z",
+      "url": "https://jobs.ashbyhq.com/kong/2f6e0958-59f5-4a4a-80a9-85aeb52d70fd",
+      "pay": null
+    },
+    {
+      "title": "Senior Software Engineer - Systems Engineering",
+      "employer": "Rubrik",
+      "location": "Bengaluru, India",
+      "source": "Greenhouse",
+      "published": "2026-12-04T06:02:56-05:00",
+      "url": "https://www.rubrik.com/company/careers/departments/job.8405194?gh_jid=8405194",
+      "pay": null
+    },
+    {
+      "title": "Software Engineer - Enterprise Apps",
+      "employer": "Rubrik",
+      "location": "Bangalore ",
+      "source": "Greenhouse",
+      "published": "2026-12-03T23:52:35-05:00",
+      "url": "https://www.rubrik.com/company/careers/departments/job.8405589?gh_jid=8405589",
+      "pay": null
+    },
+    {
+      "title": "Software Development Engineer 2, API",
+      "employer": "Sarvam",
+      "location": "Bengaluru",
+      "source": "Ashby",
+      "published": "2026-12-03T11:39:16.950000Z",
+      "url": "https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b",
+      "pay": null
+    },
+    {
+      "title": "Software Development Engineer 2, IT Security",
+      "employer": "Sarvam",
+      "location": "Bengaluru",
+      "source": "Ashby",
+      "published": "2026-12-02T06:31:00.737000Z",
+      "url": "https://jobs.ashbyhq.com/sarvam/717a3d3c-29b0-4d3e-b8f3-6cec938c0c87",
+      "pay": null
+    },
+    {
+      "title": "Software Development Engineer 3, Governance, Risk and Compliance",
+      "employer": "Sarvam",
+      "location": "Bengaluru",
+      "source": "Ashby",
+      "published": "2026-12-02T05:50:42.640000Z",
+      "url": "https://jobs.ashbyhq.com/sarvam/b0ece9d4-b18a-4847-aa25-7b7b05982961",
+      "pay": null
+    },
+    {
+      "title": "Software Development Engineer 3, AI & Application Security",
+      "employer": "Sarvam",
+      "location": "Bengaluru",
+      "source": "Ashby",
+      "published": "2026-12-02T05:44:19.775000Z",
+      "url": "https://jobs.ashbyhq.com/sarvam/327d0c5d-b58f-4ed3-8df7-555b7ee39a91",
+      "pay": null
+    },
+    {
+      "title": "Staff Software Engineer, Managed Gateways",
+      "employer": "Kong",
+      "location": "Bangalore, India",
+      "source": "Ashby",
+      "published": "2026-12-01T04:57:51.125000Z",
+      "url": "https://jobs.ashbyhq.com/kong/7784ccd4-fe19-40bb-a781-d0226beb4b03",
+      "pay": null
+    },
+    {
+      "title": "Software Engineer (UI) - Winter Intern",
+      "employer": "Rubrik",
+      "location": "Bangalore",
+      "source": "Greenhouse",
+      "published": "2026-11-26T03:53:02-05:00",
+      "url": "https://www.rubrik.com/company/careers/departments/job.8413157?gh_jid=8413157",
+      "pay": null
+    },
+    {
+      "title": "Senior Software Engineer II",
+      "employer": "Zynga",
+      "location": "Bengaluru, India",
+      "source": "Greenhouse",
+      "published": "2026-11-24T05:50:44-05:00",
+      "url": "https://job-boards.greenhouse.io/zyngacareers/jobs/6241750004",
+      "pay": null
+    },
+    {
+      "title": "Senior Software Engineer - CPD",
+      "employer": "Rubrik",
+      "location": "Bengaluru",
+      "source": "Greenhouse",
+      "published": "2026-11-16T19:01:38-05:00",
+      "url": "https://www.rubrik.com/company/careers/departments/job.8349850?gh_jid=8349850",
+      "pay": null
+    },
+    {
+      "title": "Software Engineer",
+      "employer": "Rubrik",
+      "location": "bangalore",
+      "source": "Greenhouse",
+      "published": "2026-11-16T19:01:13-05:00",
+      "url": "https://www.rubrik.com/company/careers/departments/job.8349847?gh_jid=8349847",
+      "pay": null
+    },
+    {
+      "title": "Software Engineer - UI Test",
+      "employer": "Rubrik",
+      "location": "Bangalore, India",
+      "source": "Greenhouse",
+      "published": "2026-11-12T13:07:31-05:00",
+      "url": "https://www.rubrik.com/company/careers/departments/job.8377184?gh_jid=8377184",
+      "pay": null
+    },
+    {
+      "title": "Software Development Engineer 3, Data Infrastructure",
+      "employer": "Sarvam",
+      "location": "Bengaluru",
+      "source": "Ashby",
+      "published": "2026-11-11T11:31:01.580000Z",
+      "url": "https://jobs.ashbyhq.com/sarvam/98a3eeee-68b8-4555-bdc6-3dd683980343",
+      "pay": null
+    },
+    {
+      "title": "Software Development Engineer 3, Samvaad",
+      "employer": "Sarvam",
+      "location": "Bengaluru",
+      "source": "Ashby",
+      "published": "2026-11-04T11:59:46.259000Z",
+      "url": "https://jobs.ashbyhq.com/sarvam/4c7378a7-6736-4038-b584-f2dc242d756c",
+      "pay": null
+    },
+    {
+      "title": "Staff Software Engineer- Databricks AI",
+      "employer": "Databricks",
+      "location": "Bengaluru, India",
+      "source": "Greenhouse",
+      "published": "2026-11-02T00:02:35-05:00",
+      "url": "https://databricks.com/company/careers/open-positions/job?gh_jid=8926498002",
+      "pay": null
+    },
+    {
+      "title": "Software Development Engineer 2, API Platform",
+      "employer": "Sarvam",
+      "location": "Bengaluru",
+      "source": "Ashby",
+      "published": "2026-10-29T06:49:35.210000Z",
+      "url": "https://jobs.ashbyhq.com/sarvam/fd9ca9f7-c546-4264-acc6-ee4e58c0e693",
+      "pay": null
+    },
+    {
+      "title": "Software Engineer, New Grad",
+      "employer": "Stripe",
+      "location": "Bangalore",
+      "source": "Greenhouse",
+      "published": "2026-10-28T05:19:59-04:00",
+      "url": "https://stripe.com/jobs/search?gh_jid=8130876",
+      "pay": null
+    },
+    {
+      "title": "Software Development Engineer 3, Infrastructure Security (DevSecOps)",
+      "employer": "Sarvam",
+      "location": "Bengaluru",
+      "source": "Ashby",
+      "published": "2026-10-26T06:33:29.694000Z",
+      "url": "https://jobs.ashbyhq.com/sarvam/1dd07b8b-0c0b-422a-8ff4-c99bdc5add68",
+      "pay": null
+    },
+    {
+      "title": "Software Engineer, Payin",
+      "employer": "Stripe",
+      "location": "Bengaluru",
+      "source": "Greenhouse",
+      "published": "2026-10-20T04:52:23-04:00",
+      "url": "https://stripe.com/jobs/search?gh_jid=8185012",
+      "pay": null
+    }
+  ],
+  "initial_matches": 13,
+  "brief": {
+    "role": "Software engineer",
+    "location": "Bengaluru, Karnataka, India",
+    "generated_at": "2026-12-12T21:26:04.403555Z",
+    "window_days": 60,
+    "initial_matches": 13,
+    "matched_postings": 21,
+    "analysed_postings": 21,
+    "recent_7_days": {
+      "label": "Published in the last seven days",
+      "count": 2,
+      "confidence": "Medium",
+      "evidence": [
+        1,
+        2
+      ]
+    },
+    "top_employers": [
+      {
+        "label": "Sarvam",
+        "count": 8,
+        "confidence": "Low",
+        "evidence": [
+          5,
+          6,
+          7,
+          8,
+          15,
+          16,
+          18,
+          20
+        ]
+      },
+      {
+        "label": "Rubrik",
+        "count": 6,
+        "confidence": "Low",
+        "evidence": [
+          3,
+          4,
+          10,
+          12,
+          13,
+          14
+        ]
+      },
+      {
+        "label": "Kong",
+        "count": 2,
+        "confidence": "Low",
+        "evidence": [
+          2,
+          9
+        ]
+      },
+      {
+        "label": "Stripe",
+        "count": 2,
+        "confidence": "Low",
+        "evidence": [
+          19,
+          21
+        ]
+      },
+      {
+        "label": "Databricks",
+        "count": 1,
+        "confidence": "Low",
+        "evidence": [
+          17
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "label": "AWS",
+        "count": 2,
+        "confidence": "Low",
+        "evidence": [
+          2,
+          20
+        ]
+      },
+      {
+        "label": "Google Cloud",
+        "count": 2,
+        "confidence": "Low",
+        "evidence": [
+          2,
+          20
+        ]
+      },
+      {
+        "label": "Python",
+        "count": 2,
+        "confidence": "Low",
+        "evidence": [
+          15,
+          18
+        ]
+      },
+      {
+        "label": "authentication",
+        "count": 2,
+        "confidence": "Low",
+        "evidence": [
+          12,
+          13
+        ]
+      },
+      {
+        "label": "authorization",
+        "count": 2,
+        "confidence": "Low",
+        "evidence": [
+          12,
+          13
+        ]
+      },
+      {
+        "label": "azure",
+        "count": 2,
+        "confidence": "Low",
+        "evidence": [
+          2,
+          20
+        ]
+      },
+      {
+        "label": "go",
+        "count": 2,
+        "confidence": "Low",
+        "evidence": [
+          15,
+          18
+        ]
+      },
+      {
+        "label": "Kubernetes",
+        "count": 1,
+        "confidence": "Low",
+        "evidence": [
+          20
+        ]
+      }
+    ],
+    "skill_postings": 21,
+    "fallback_batches": 0,
+    "pay_reported": 0,
+    "pay_band": null,
+    "hiring_outlook": "Competitive",
+    "outlook_confidence": "Low",
+    "outlook_reason": "The board sample shows hiring activity. Candidate supply is unknown.",
+    "summary": "21 postings were analysed across 12 employer boards. 0 of 21 carried structured pay ranges (0%).",
+    "recommended_title": "Senior Software Engineer, Cortex Tools",
+    "recommended_skills": [
+      "AWS",
+      "Google Cloud",
+      "Python"
+    ],
+    "boards": [
+      "Commure",
+      "Kong",
+      "OpenAI",
+      "Sarvam",
+      "Saronic",
+      "Snowflake",
+      "SpotDraft",
+      "Databricks",
+      "Stripe",
+      "Zynga",
+      "Rubrik",
+      "MongoDB"
+    ],
+    "notes": [
+      "These findings describe the configured employer boards. Candidate supply and total market openings are unknown.",
+      "The window expanded from 30 days after 13 matches.",
+      "Skills reflect posting excerpts. A skill can appear at most once per posting.",
+      "The pay band uses the middle half of the range midpoints for one currency and pay period.",
+      "A pay band requires at least five postings with comparable structured pay."
+    ],
+    "clarifications": [],
+    "clarification_questions": []
+  }
+}

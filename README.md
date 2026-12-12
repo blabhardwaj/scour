@@ -26,6 +26,11 @@ Sign-in, location selection and clarification work offline. To run research, set
 
 Open the saved brief from the dashboard. Numbered references jump to the underlying postings. Download either format from the brief. Board coverage and pay availability vary between runs. A failed rerun leaves the last saved brief available.
 
+## Assessment materials
+
+- [Two live sample briefs](samples/README.md)
+- [One-page technical write-up](WRITEUP.md)
+
 ## Test
 
 ~~~powershell
