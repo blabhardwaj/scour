@@ -607,6 +607,8 @@ export interface components {
         HealthOut: {
             /** Sources */
             sources: components["schemas"]["SourceOut"][];
+            /** Days */
+            days: components["schemas"]["SourceDay"][];
             /** Serpapi Searches This Month */
             serpapi_searches_this_month: number;
             /** Serpapi Monthly Limit */
@@ -1041,6 +1043,20 @@ export interface components {
         SignedOut: {
             /** Signed Out */
             signed_out: boolean;
+        };
+        /** SourceDay */
+        SourceDay: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "Employer boards" | "Google Jobs";
+            /** Day */
+            day: string;
+            /** Ok */
+            ok: number;
+            /** Failed */
+            failed: number;
         };
         /** SourceOut */
         SourceOut: {

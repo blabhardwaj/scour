@@ -8,6 +8,7 @@ import { RunTrace } from "@/pages/RunTrace";
 import { Scout } from "@/pages/Scout";
 import { Settings } from "@/pages/Settings";
 import { SignIn } from "@/pages/SignIn";
+import { Sources } from "@/pages/Sources";
 
 const TITLES: Record<string, string> = { "/": "Roles", "/inbox": "Inbox", "/runs": "Runs", "/sources": "Sources",
   "/settings": "Settings" };
@@ -28,7 +29,7 @@ export function App() {
         <Route index element={<Overview />} />
         <Route path="inbox" element={<Inbox />} />
         <Route path="runs" element={<Placeholder title="Runs" />} />
-        <Route path="sources" element={<Placeholder title="Sources" />} />
+        <Route path="sources" element={<Sources />} />
         <Route path="scouts/:id" element={<Scout />} />
         <Route path="runs/:id" element={<RunTrace />} />
         <Route path="settings" element={<Settings />} />

@@ -9,11 +9,13 @@ def search_boards(query, providers, *, enrich=True, place=None):
     links = set()
     checked = []
     errors = {}
+    owners = {}
     dropped = []
     for provider in providers:
         candidates, names, failures, lost = provider.collect(query, place)
         checked.extend(names)
         errors.update(failures)
+        owners.update({board: provider.name for board in [*names, *failures]})
         dropped.extend(lost)
         for posting in candidates:
             if posting.id not in postings and posting.url not in links:
@@ -35,4 +37,4 @@ def search_boards(query, providers, *, enrich=True, place=None):
                 detail_errors += failed
     skipped = sum(item.fate == "unparseable" for item in dropped)
     return JobPage(query=query, postings=ranked, dropped=dropped, skipped=skipped, boards_checked=checked,
-                   board_errors=errors, detail_errors=detail_errors)
+                   board_errors=errors, board_sources=owners, detail_errors=detail_errors)

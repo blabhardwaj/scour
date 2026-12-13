@@ -93,6 +93,7 @@ class JobPage(BaseModel):
     skipped: int = 0
     boards_checked: list[str] = Field(default_factory=list)
     board_errors: dict[str, str] = Field(default_factory=dict)
+    board_sources: dict[str, str] = Field(default_factory=dict)
     detail_errors: int = 0
     next_page: str | None = None
 

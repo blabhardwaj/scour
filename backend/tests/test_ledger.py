@@ -77,3 +77,17 @@ def test_dropped_ads_beyond_the_limit_are_counted_not_stored():
     stages = funnel(recorder.fate_counts())
     assert [stage["count"] for stage in stages] == [601, 1, 1, 1, 1, 1, 0]
     assert set(FATES) >= set(recorder.fate_counts())
+
+
+def test_board_health_upsert_keeps_the_last_good_check_across_runs(tmp_path):
+    from scour.db.models import SourceStatus
+    from scour.db.session import engine_for, sessions_for, upgrade
+    from scour.trace.recorder import TraceRecorder
+    upgrade(tmp_path / "health.db")
+    sessions = sessions_for(engine_for(tmp_path / "health.db"))
+    first, second = TraceRecorder(sessions, "run-a"), TraceRecorder(sessions, "run-b")
+    first.sources([("Lever", "Palantir", None)])
+    second.sources([("Lever", "Palantir", "HTTP 503"), ("Lever", "Palantir", "HTTP 503")])
+    with sessions() as session:
+        row = session.get(SourceStatus, ("Lever", "Palantir"))
+    assert row.last_ok and row.last_error == "HTTP 503" and row.last_checked >= row.last_ok

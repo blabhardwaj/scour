@@ -220,8 +220,16 @@ class FailedRunOut(RunOut):
     location_label: str
 
 
+class SourceDay(BaseModel):
+    source: Literal["Employer boards", "Google Jobs"]
+    day: str
+    ok: int
+    failed: int
+
+
 class HealthOut(BaseModel):
     sources: list[SourceOut]
+    days: list[SourceDay]
     serpapi_searches_this_month: int
     serpapi_monthly_limit: int
     groq_tokens_today: int
@@ -679,8 +687,18 @@ def health_sources(request: HTTPRequest, user=Depends(session_user)):
     sessions = request.app.state.sessions
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    fortnight = (datetime.now(timezone.utc) - timedelta(days=13)).strftime("%Y-%m-%d")
+    day = func.substr(Step.started, 1, 10)
     with sessions() as session:
         sources = session.scalars(select(SourceStatus).order_by(SourceStatus.source, SourceStatus.board)).all()
+        calls = session.execute(select(day, Step.web_searches > 0, Step.status, func.count())
+                                .where(Step.kind == "tool.called", day >= fortnight)
+                                .group_by(day, Step.web_searches > 0, Step.status)).all()
+        days = {}
+        for when, web, status, count in calls:
+            row = days.setdefault((when, web), {"source": "Google Jobs" if web else "Employer boards", "day": when,
+                                                "ok": 0, "failed": 0})
+            row["ok" if status == "ok" else "failed"] += count
         tokens = session.scalar(select(func.coalesce(func.sum(Usage.units), 0))
                                 .where(Usage.provider == "groq", Usage.day == today))
         failed = session.execute(select(Run, Scout).join(Scout, Scout.id == Run.scout_id)
@@ -688,6 +706,7 @@ def health_sources(request: HTTPRequest, user=Depends(session_user)):
                                  .order_by(Run.created.desc())).all()
         return {"sources": [{key: getattr(row, key) for key in ("source", "board", "last_ok", "last_error",
                                                                 "last_checked")} for row in sources],
+                "days": sorted(days.values(), key=lambda row: (row["source"], row["day"])),
                 "serpapi_searches_this_month": web_searches_this_month(sessions),
                 "serpapi_monthly_limit": WEB_MONTHLY_STOP,
                 "groq_tokens_today": tokens,

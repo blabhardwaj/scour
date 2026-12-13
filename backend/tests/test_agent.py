@@ -363,3 +363,28 @@ def test_calls_in_one_round_run_at_the_same_time():
     assert boards.most > 1
     assert [call.title for call in values["calls"] if not call.error][:3] == ["Data analyst", "Business data analyst",
                                                                               "Reporting analyst"]
+
+
+class DownBoards(FakeBoards):
+    name = "Lever"
+
+    def collect(self, query, place=None):
+        return [], [], {"Palantir": "HTTP 503"}, []
+
+
+def test_board_health_is_recorded_per_provider_and_keeps_the_last_good_check():
+    recorder = MemoryRecorder()
+    config = {"configurable": {"thread_id": "health", "recorder": recorder}}
+    model = FakeModel(tool_rounds=[[("search_company_boards", {"title": "Data analyst", "max_age_days": 30})]])
+    deps = fake_deps(model, FakeBoards([posting(1, days=2)]))
+    deps.providers = lambda client: [FakeBoards([posting(1, days=2)]), DownBoards([])]
+    graph = build_graph(deps=deps)
+    graph.invoke({"request": Request(role="Data analyst", location="Bengaluru")}, config)
+    graph.invoke(Command(resume={"approved": True, "titles": None}), config)
+    assert recorder.source_status[("Fake", "Fake")]["last_ok"] and recorder.source_status[("Fake", "Fake")]["last_error"] is None
+    assert recorder.source_status[("Lever", "Palantir")]["last_error"] == "HTTP 503"
+    assert recorder.source_status[("Lever", "Palantir")]["last_ok"] is None
+    good = recorder.source_status[("Fake", "Fake")]["last_ok"]
+    recorder.sources([("Fake", "Fake", "timed out")])
+    assert recorder.source_status[("Fake", "Fake")] == {**recorder.source_status[("Fake", "Fake")], "last_ok": good,
+                                                         "last_error": "timed out"}

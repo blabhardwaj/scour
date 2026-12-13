@@ -128,4 +128,8 @@ def test_brief_exports_compare_and_health(tmp_path, monkeypatch):
         assert all(row["a"] and row["b"] for row in compared["rows"] if row["key"] == "demand.ads")
         health = client.get("/api/v1/health/sources").json()
         assert health["serpapi_searches_this_month"] > 0 and health["groq_tokens_today"] > 0
-        assert health["failed_runs"] == [] and isinstance(health["sources"], list)
+        assert health["failed_runs"] == []
+        boards = {row["board"]: row for row in health["sources"]}
+        assert boards and all(row["last_ok"] and row["last_error"] is None for row in boards.values())
+        assert {row["source"] for row in health["sources"]} <= {"Ashby", "Greenhouse", "Lever", "Google Jobs"}
+        assert health["days"] and all(row["ok"] > 0 for row in health["days"])

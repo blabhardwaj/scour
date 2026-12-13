@@ -4,8 +4,9 @@ from threading import Lock
 from uuid import uuid4
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.sqlite import insert
 
-from scour.db.models import Posting, Step, Usage
+from scour.db.models import Posting, SourceStatus, Step, Usage
 from scour.trace.ledger import DROPPED_LIMIT
 
 
@@ -27,6 +28,7 @@ class MemoryRecorder:
         self.unstored = Counter()
         self.dropped_stored = 0
         self.seen = set()
+        self.source_status = {}
 
     def ledger(self, rows):
         with self.lock:
@@ -46,6 +48,13 @@ class MemoryRecorder:
 
     def save_postings(self, rows):
         self.postings.extend(rows)
+
+    def sources(self, checks):
+        now = stamp()
+        for source, board, error in checks:
+            old = self.source_status.get((source, board), {})
+            self.source_status[(source, board)] = {"last_ok": old.get("last_ok") if error else now,
+                                                   "last_error": error, "last_checked": now}
 
     def fate_counts(self):
         return Counter(row["fate"] for row in self.postings) + self.unstored
@@ -89,6 +98,20 @@ class TraceRecorder(MemoryRecorder):
         with self.sessions.begin() as session:
             for row in rows:
                 session.merge(Posting(run_id=self.run_id, **row))
+
+    def sources(self, checks):
+        now = stamp()
+        rows = list({(source, board): {"source": source, "board": board, "last_ok": None if error else now,
+                                       "last_error": error, "last_checked": now}
+                     for source, board, error in checks}.values())
+        if not rows:
+            return
+        upsert = insert(SourceStatus).values(rows)
+        upsert = upsert.on_conflict_do_update(index_elements=["source", "board"], set_={
+            "last_ok": func.coalesce(upsert.excluded.last_ok, SourceStatus.last_ok),
+            "last_error": upsert.excluded.last_error, "last_checked": upsert.excluded.last_checked})
+        with self.sessions.begin() as session:
+            session.execute(upsert)
 
     def fate_counts(self):
         with self.sessions() as session:

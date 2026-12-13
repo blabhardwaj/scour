@@ -633,11 +633,15 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                 failures.append(error)
                 if name == "search_web_jobs":
                     sources["Google Jobs"] = str(error)
+                    recorder.sources([("Google Jobs", "Google Jobs", str(error))])
                 logs.append(log.model_copy(update={"error": str(error)}))
                 recorder.step("tool.called", f"Searched {label}: failed, {error}", status="error", started=began,
                               input={**args, "chosen_by": call["chosen_by"]}, reason=str(error), web_searches=web,
                               output={"seconds": seconds})
                 continue
+            recorder.sources([(page.board_sources.get(board, board), board, None) for board in page.boards_checked]
+                             + [(page.board_sources.get(board, board), board, error)
+                                for board, error in page.board_errors.items()])
             for board in page.boards_checked:
                 sources[board] = "ok"
                 board_errors.pop(board, None)
