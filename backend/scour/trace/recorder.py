@@ -1,10 +1,12 @@
+from collections import Counter
 from datetime import datetime, timezone
 from threading import Lock
 from uuid import uuid4
 
 from sqlalchemy import func, select
 
-from scour.db.models import Step, Usage
+from scour.db.models import Posting, Step, Usage
+from scour.trace.ledger import DROPPED_LIMIT
 
 
 def stamp():
@@ -21,6 +23,32 @@ class MemoryRecorder:
         self.steps = []
         self.seq = 0
         self.web_used = web_used
+        self.postings = []
+        self.unstored = Counter()
+        self.dropped_stored = 0
+        self.seen = set()
+
+    def ledger(self, rows):
+        with self.lock:
+            keep = []
+            for row in rows:
+                if row.get("id") and row["fate"] != "kept" and row["id"] in self.seen:
+                    continue
+                if row.get("id"):
+                    self.seen.add(row["id"])
+                if row["fate"] != "kept" and self.dropped_stored >= DROPPED_LIMIT:
+                    self.unstored[row["fate"]] += 1
+                    continue
+                self.dropped_stored += row["fate"] != "kept"
+                keep.append({"id": row.get("id") or str(uuid4()), **row})
+            if keep:
+                self.save_postings(keep)
+
+    def save_postings(self, rows):
+        self.postings.extend(rows)
+
+    def fate_counts(self):
+        return Counter(row["fate"] for row in self.postings) + self.unstored
 
     def web_searches_this_month(self):
         return self.web_used + sum(step.get("web_searches", 0) for step in self.steps)
@@ -41,6 +69,9 @@ class NullRecorder(MemoryRecorder):
     def save(self, record):
         pass
 
+    def save_postings(self, rows):
+        pass
+
 
 class TraceRecorder(MemoryRecorder):
     def __init__(self, sessions, run_id, publish=None):
@@ -53,6 +84,17 @@ class TraceRecorder(MemoryRecorder):
 
     def web_searches_this_month(self):
         return web_searches_this_month(self.sessions)
+
+    def save_postings(self, rows):
+        with self.sessions.begin() as session:
+            for row in rows:
+                session.merge(Posting(run_id=self.run_id, **row))
+
+    def fate_counts(self):
+        with self.sessions() as session:
+            stored = Counter(dict(session.execute(select(Posting.fate, func.count()).where(
+                Posting.run_id == self.run_id).group_by(Posting.fate)).all()))
+        return stored + self.unstored
 
     def save(self, record):
         day = record["finished"][:10]

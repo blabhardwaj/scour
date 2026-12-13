@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from .base import PayRange, JobPosting, JobPage, JobsError, title_matches, matching_location, https_url
+from .base import Drop, JobPage, JobPosting, JobsError, PayRange, https_url, matching_location, screen, unparseable
 
 
 SERPAPI_URL = "https://serpapi.com/search.json"
@@ -84,33 +84,31 @@ class GoogleJobs:
         if error or not response.is_success:
             raise JobsError("The Google Jobs search failed. Run the search again.", status_code=502)
         start = now - timedelta(days=query.max_age_days)
-        postings, skipped = [], 0
+        postings, dropped = [], []
         for item in body.get("jobs_results") or []:
             try:
-                posting = self.parse(item, query, start, place, now)
-            except (AttributeError, KeyError, TypeError, ValueError):
-                skipped += 1
-                continue
-            if posting:
-                postings.append(posting)
+                postings.append(self.parse(item, query, start, place, now))
+            except Drop as drop:
+                if drop.dropped:
+                    dropped.append(drop.dropped)
+            except (AttributeError, KeyError, TypeError, ValueError) as error:
+                dropped.append(unparseable(self.name, item, error, item.get("company_name")))
         token = (body.get("serpapi_pagination") or {}).get("next_page_token")
-        return JobPage(query=query, postings=postings, skipped=skipped, boards_checked=[self.name],
+        skipped = sum(item.fate == "unparseable" for item in dropped)
+        return JobPage(query=query, postings=postings, dropped=dropped, skipped=skipped, boards_checked=[self.name],
                        next_page=token)
 
     @staticmethod
     def parse(item, query, start, place, now):
         title = item["title"].strip()
-        if not title_matches(query.title, title):
-            return None
         location = matching_location({"location": item.get("location") or ""}, query, place)
-        if not location:
-            return None
         details = item.get("detected_extensions") or {}
         created = posted_date(details.get("posted_at"), now)
         undated = created is None
         created = created or now
-        if created < start:
-            return None
+        screen(query, place, start, source="Google Jobs", title=title, location=location,
+               raw_location=item.get("location"), created=created, company=item.get("company_name"),
+               url=item.get("share_link"))
         links = [option.get("link") for option in item.get("apply_options") or []] + [item.get("share_link")]
         url = next((https_url(link) for link in links if link and urlsplit(link).scheme == "https"), None)
         if url is None:

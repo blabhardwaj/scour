@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import lru_cache
 import re
 import ssl
@@ -61,9 +61,31 @@ class JobPosting(BaseModel):
     undated: bool = False
 
 
+FATES = ("kept", "title_mismatch", "location_mismatch", "too_old", "seniority_mismatch", "work_mode_mismatch",
+         "duplicate", "unparseable")
+
+
+class Dropped(BaseModel):
+    source: str
+    fate: Literal[FATES]
+    reason: str
+    title: str | None = None
+    company: str | None = None
+    location: str | None = None
+    url: str | None = None
+    created: datetime | None = None
+
+
+class Drop(Exception):
+    def __init__(self, dropped=None):
+        super().__init__(dropped.reason if dropped else "ignored")
+        self.dropped = dropped
+
+
 class JobPage(BaseModel):
     query: JobQuery
     postings: list[JobPosting]
+    dropped: list[Dropped] = Field(default_factory=list)
     skipped: int = 0
     boards_checked: list[str] = Field(default_factory=list)
     board_errors: dict[str, str] = Field(default_factory=dict)
@@ -85,6 +107,34 @@ def tokens(text):
 def title_matches(searched, title):
     terms = tokens(searched) - GENERIC_WORDS
     return bool(terms) and terms <= tokens(title)
+
+
+def missing_words(searched, title):
+    return " ".join(sorted((tokens(searched) - GENERIC_WORDS) - tokens(title)))
+
+
+def screen(query, place, start, *, source, title, location, raw_location, created, company=None, url=None):
+    title_ok = title_matches(query.title, title)
+    if not title_ok and not location:
+        raise Drop()
+    wanted = place.label if place is not None else query.location
+    if not title_ok:
+        fate, reason = "title_mismatch", f"Title '{title}' lacks '{missing_words(query.title, title)}'"
+    elif not location:
+        fate, reason = "location_mismatch", f"Location '{raw_location or 'not given'}' is not {wanted}"
+    elif created is not None and created < start:
+        age = (start + timedelta(days=query.max_age_days) - created).days
+        fate, reason = "too_old", f"Posted {age} days ago; window {query.max_age_days}"
+    else:
+        return
+    raise Drop(Dropped(source=source, fate=fate, reason=reason, title=title, company=company,
+                       location=location or raw_location, url=url, created=created))
+
+
+def unparseable(source, item, error, company=None):
+    title = item.get("title") or item.get("text") if isinstance(item, dict) else None
+    return Dropped(source=source, fate="unparseable", reason=str(error)[:200] or type(error).__name__,
+                   title=title if isinstance(title, str) else None, company=company)
 
 
 def location_tokens(text):
@@ -142,18 +192,14 @@ def https_url(value, host=None):
 
 def to_posting(item, company, query, start, place=None):
     if not item.get("isListed", True):
-        return None
+        raise Drop()
     title = item["title"].strip()
-    if not title_matches(query.title, title):
-        return None
     location = matching_location(item, query, place)
-    if not location:
-        return None
     date = datetime.fromisoformat(item["publishedAt"])
     if date.tzinfo is None:
         raise ValueError("Missing publication time zone.")
-    if date < start:
-        return None
+    screen(query, place, start, source="Ashby", title=title, location=location, raw_location=item.get("location"),
+           created=date, company=company, url=item.get("jobUrl"))
     url = https_url(item["jobUrl"], "jobs.ashbyhq.com")
     if not url.path.strip("/"):
         raise ValueError("Unexpected job posting URL.")

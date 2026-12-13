@@ -89,10 +89,10 @@ class FakeBoards:
     def collect(self, query, place=None):
         self.queries.append(query)
         if self.fail:
-            return [], [], {"Fake": self.fail}, 0
+            return [], [], {"Fake": self.fail}, []
         start = NOW.timestamp() - query.max_age_days * 86400
         found = [p for p in self.postings if jobs.title_matches(query.title, p.title) and p.created.timestamp() >= start]
-        return found, ["Fake"], {}, 0
+        return found, ["Fake"], {}, []
 
 
 def fake_deps(model=None, boards=None, web=None):

@@ -2,7 +2,7 @@ from datetime import datetime
 from html import unescape
 import re
 
-from .base import PayRange, JobPosting, title_matches, matching_location, https_url, fetch_jobs
+from .base import JobPosting, PayRange, fetch_jobs, https_url, matching_location, screen
 from .ashby import Ashby
 
 
@@ -32,12 +32,13 @@ class Greenhouse(Ashby):
 
     def parse(self, item, slug, query, start, place=None):
         date = datetime.fromisoformat(item["first_published"])
-        if date.tzinfo is None or date < start:
-            return None
+        if date.tzinfo is None:
+            raise ValueError("Missing publication time zone.")
         title = item["title"].strip()
         location = matching_location({"location": item["location"]["name"]}, query, place)
-        if not location or not title_matches(query.title, title):
-            return None
+        screen(query, place, start, source=self.name, title=title, location=location,
+               raw_location=item["location"]["name"], created=date, company=self.employers[slug],
+               url=item.get("absolute_url"))
         url = https_url(item["absolute_url"])
         if not str(item["id"]).isdigit():
             raise ValueError("Invalid job ID.")

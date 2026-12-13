@@ -9,12 +9,12 @@ def search_boards(query, providers, *, enrich=True, place=None):
     links = set()
     checked = []
     errors = {}
-    skipped = 0
+    dropped = []
     for provider in providers:
-        candidates, names, failures, invalid = provider.collect(query, place)
+        candidates, names, failures, lost = provider.collect(query, place)
         checked.extend(names)
         errors.update(failures)
-        skipped += invalid
+        dropped.extend(lost)
         for posting in candidates:
             if posting.id not in postings and posting.url not in links:
                 postings[posting.id] = posting
@@ -33,5 +33,6 @@ def search_boards(query, providers, *, enrich=True, place=None):
             for index, (posting, failed) in zip(indexes, pool.map(greenhouse.fetch_pay, (ranked[i] for i in indexes))):
                 ranked[index] = posting
                 detail_errors += failed
-    return JobPage(query=query, postings=ranked, skipped=skipped, boards_checked=checked,
+    skipped = sum(item.fate == "unparseable" for item in dropped)
+    return JobPage(query=query, postings=ranked, dropped=dropped, skipped=skipped, boards_checked=checked,
                    board_errors=errors, detail_errors=detail_errors)

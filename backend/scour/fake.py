@@ -51,7 +51,7 @@ class FakeBoardSource:
         count = 4 if any(word in query.title.casefold() for word in ("engineer", "developer", "data")) else 1
         start = self.now() - timedelta(days=query.max_age_days)
         found = [fake_posting(self.name, query.title, place, index, self.now()) for index in range(count)]
-        return [posting for posting in found if posting.created >= start], [f"{self.name} (offline)"], {}, 0
+        return [posting for posting in found if posting.created >= start], [f"{self.name} (offline)"], {}, []
 
 
 class FakeWebSource:

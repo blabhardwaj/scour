@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from threading import Event
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import json
 import time
 import os
@@ -20,8 +20,9 @@ from scour import fake_mode
 from scour.agent.intake import Request, clarify, rule_questions
 from scour.agent.llm import Meter, structured, tool_calls
 from scour.sources import (GENERIC_WORDS, Ashby, GoogleJobs, Greenhouse, JobPage, JobPosting, JobQuery, JobsError, Lever,
-                           PayRange, http_client, search_boards, serpapi_key, title_matches, tokens)
+                           PayRange, http_client, search_boards, serpapi_key, tokens)
 from scour.places import PLACES, normalise, resolve_exact
+from scour.trace.ledger import dropped_row, funnel, judge, ledger_id, posting_row
 from scour.trace.recorder import recorder_of
 from scour.analysis.brief import BatchResult, MarketBrief, RunFacts, build_brief, extract_batch, redact
 
@@ -136,6 +137,7 @@ class Scout(TypedDict, total=False):
     pending: list[dict]
     calls: Annotated[list[SearchCall], extend_or_reset]
     postings: Annotated[dict[str, JobPosting], merge_or_reset]
+    found_by: Annotated[dict[str, int], merge_or_reset]
     page_tokens: dict[str, str]
     sources: dict[str, str]
     board_errors: dict[str, str]
@@ -251,14 +253,13 @@ def describe(tool, title, window_days, page):
 
 
 def relevant(state, now):
-    plan = state["plan"]
-    start = now - timedelta(days=plan.window_days)
+    plan, request = state["plan"], state["request"]
     found = [posting for posting in state.get("postings", {}).values()
-             if posting.created >= start and any(title_matches(title, posting.title) for title in plan.titles)]
+             if judge(posting, plan, request, now)[0] == "kept"]
     return sorted(found, key=lambda posting: (-posting.created.timestamp(), posting.id))
 
 
-RESET = {"round": 0, "pending": [], "calls": None, "postings": None, "batches": None, "page_tokens": {},
+RESET = {"round": 0, "pending": [], "calls": None, "postings": None, "found_by": None, "batches": None, "page_tokens": {},
          "sources": {}, "board_errors": {}, "detail_errors": 0, "broadened": [], "selected": [], "analysed": [],
          "result": None}
 
@@ -537,8 +538,10 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         request, current, round_ = state["request"], state["plan"], state.get("round", 0)
         place = PLACES[request.place_id]
         existing = state.get("postings", {})
-        fingerprints = {(normalise(p.company), normalise(p.title)) for p in existing.values()}
-        links = {p.url for p in existing.values()}
+        fingerprints = {(normalise(p.company), normalise(p.title)): p.id for p in existing.values()}
+        links = {p.url: p.id for p in existing.values()}
+        run_key = getattr(recorder_of(config), "run_id", "memory")
+        found_by = {}
         tokens_ = dict(state.get("page_tokens", {}))
         sources = dict(state.get("sources", {}))
         board_errors = dict(state.get("board_errors", {}))
@@ -573,24 +576,34 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
             details += page.detail_errors
             if page.next_page:
                 tokens_[normalise(args["title"])] = page.next_page
-            new = 0
+            new, rows = 0, []
             for posting in page.postings:
                 fingerprint = (normalise(posting.company), normalise(posting.title))
-                if posting.id in existing or posting.id in found or posting.url in links or fingerprint in fingerprints:
+                if posting.id in existing or posting.id in found:
+                    continue
+                owner = links.get(posting.url) or fingerprints.get(fingerprint)
+                if owner:
+                    rows.append({"id": ledger_id(run_key, posting.id), **posting_row(
+                        posting, "duplicate", f"Same ad as {owner}", duplicate_of=ledger_id(run_key, owner))})
                     continue
                 found[posting.id] = posting
-                links.add(posting.url)
-                fingerprints.add(fingerprint)
+                links[posting.url] = posting.id
+                fingerprints[fingerprint] = posting.id
                 new += 1
             logs.append(log.model_copy(update={"returned": len(page.postings), "new": new}))
             boards = f"{len(page.boards_checked)} board{'s' * (len(page.boards_checked) != 1)}, " if not web else ""
-            recorder.step("tool.called", f"Searched {label}: {boards}{len(page.postings)} ads, {new} new",
-                          started=began, input={**args, "chosen_by": call["chosen_by"]}, web_searches=web,
-                          output={"returned": len(page.postings), "new": new, "boards": len(page.boards_checked),
-                                  "board_errors": page.board_errors, "seconds": round(time.monotonic() - clock, 2)})
+            seq = recorder.step(
+                "tool.called", f"Searched {label}: {boards}{len(page.postings)} ads, {new} new", started=began,
+                input={**args, "chosen_by": call["chosen_by"]}, web_searches=web,
+                output={"returned": len(page.postings), "new": new, "boards": len(page.boards_checked),
+                        "dropped": len(page.dropped), "board_errors": page.board_errors,
+                        "seconds": round(time.monotonic() - clock, 2)})
+            found_by.update({key: seq for key in found if key not in found_by})
+            recorder.ledger([{**row, "found_by_step": seq} for row in rows]
+                            + [dropped_row(item, seq) for item in page.dropped])
         if failures and len(failures) == len(state.get("pending", [])) and not existing:
             raise failures[0]
-        return {"postings": found, "calls": logs, "page_tokens": tokens_, "sources": sources,
+        return {"postings": found, "found_by": found_by, "calls": logs, "page_tokens": tokens_, "sources": sources,
                 "board_errors": board_errors, "detail_errors": details, "pending": []}
 
     def enough(state: Scout, config: RunnableConfig):
@@ -646,10 +659,20 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         postings = relevant(state, deps.now())
         analysed = [i for i, posting in enumerate(postings, 1) if posting.snippet][:ANALYSE_LIMIT]
         deps.outage.clear()
-        seen = len(state.get("postings", {}))
-        recorder_of(config).step("filter.applied", f"Kept {len(postings)} of {seen} unique ads in the window and "
-                                 f"titles; reading skills from {len(analysed)}", actor="rule",
-                                 output={"unique": seen, "kept": len(postings), "analysed": len(analysed)})
+        recorder = recorder_of(config)
+        run_key, found_by, now = getattr(recorder, "run_id", "memory"), state.get("found_by", {}), deps.now()
+        rows = []
+        for posting in state.get("postings", {}).values():
+            fate, reason = judge(posting, state["plan"], state["request"], now)
+            rows.append({"id": ledger_id(run_key, posting.id),
+                         **posting_row(posting, fate, reason, found_by.get(posting.id))})
+        recorder.ledger(rows)
+        counts = recorder.fate_counts()
+        dropped = {fate: count for fate, count in sorted(counts.items()) if fate != "kept" and count}
+        recorder.step("filter.applied", f"Kept {len(postings)} of {sum(counts.values())} ads seen; reading skills "
+                      f"from {len(analysed)}", actor="rule",
+                      output={"fates": dict(counts), "dropped": dropped, "kept": len(postings),
+                              "analysed": len(analysed), "funnel": funnel(counts, len(analysed))})
         return {"selected": [posting.id for posting in postings], "analysed": analysed, "batches": None}
 
     def dispatch(state: Scout):

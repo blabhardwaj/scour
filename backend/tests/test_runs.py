@@ -161,3 +161,19 @@ def test_internal_failures_are_reported_to_keepsake(tmp_path, monkeypatch):
 def test_reporting_is_off_without_keepsake_settings():
     from scour.report import report_error
     assert report_error("nothing to send here at all", background=False) is False
+
+
+def test_run_ledger_and_funnel_are_served(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
+        done = wait_for(client, run["id"])
+        url = f"/api/v1/runs/{run['id']}/postings"
+        kept = client.get(url, params={"fate": "kept", "limit": 200}).json()
+        assert kept["total"] == done["brief"]["matched"] == len(kept["items"])
+        assert all(item["found_by_step"] for item in kept["items"])
+        everything = client.get(url, params={"limit": 200}).json()
+        stages = {stage["stage"]: stage["count"] for stage in done["funnel"]}
+        assert stages["found"] == everything["total"] and stages["unique"] == kept["total"]
+        assert client.get(url, params={"source": "Google Jobs"}).json()["total"] > 0
+        assert client.get(url, params={"q": "zzz-no-match"}).json()["total"] == 0

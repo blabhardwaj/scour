@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from .base import to_posting, fetch_jobs
+from .base import Drop, fetch_jobs, to_posting, unparseable
 
 
 ASHBY_BASE_URL = "https://api.ashbyhq.com/posting-api/job-board"
@@ -33,7 +33,7 @@ class Ashby:
 
     def collect(self, query, place=None):
         start = datetime.now(timezone.utc) - timedelta(days=query.max_age_days)
-        postings, checked, errors, skipped = [], [], {}, 0
+        postings, checked, errors, dropped = [], [], {}, []
         with ThreadPoolExecutor(max_workers=8) as pool:
             for slug, (jobs, error) in zip(self.employers, pool.map(self.fetch_board, self.employers)):
                 company = self.employers[slug]
@@ -43,10 +43,10 @@ class Ashby:
                 checked.append(company)
                 for item in jobs:
                     try:
-                        posting = self.parse(item, slug, query, start, place)
-                    except (AttributeError, KeyError, TypeError, ValueError):
-                        skipped += 1
-                        continue
-                    if posting:
-                        postings.append(posting)
-        return postings, checked, errors, skipped
+                        postings.append(self.parse(item, slug, query, start, place))
+                    except Drop as drop:
+                        if drop.dropped:
+                            dropped.append(drop.dropped)
+                    except (AttributeError, KeyError, TypeError, ValueError) as error:
+                        dropped.append(unparseable(self.name, item, error, company))
+        return postings, checked, errors, dropped

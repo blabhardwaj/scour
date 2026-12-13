@@ -1,12 +1,12 @@
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request as HTTPRequest
+from fastapi import APIRouter, Depends, HTTPException, Query, Request as HTTPRequest
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from scour.agent.intake import Request
 from scour.api.auth import session_user
-from scour.db.models import Brief, Run, Scout, Step
+from scour.db.models import Brief, Posting, Run, Scout, Step
 from scour.runs.service import now
 
 router = APIRouter(prefix="/api/v1")
@@ -80,7 +80,10 @@ def get_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
     with request.app.state.sessions() as session:
         run = owned_run(session, run_id, user)
         brief = session.get(Brief, run_id)
-        return {**run_out(run), "brief": brief.brief if brief else None}
+        applied = session.scalar(select(Step).where(Step.run_id == run_id, Step.kind == "filter.applied")
+                                 .order_by(Step.seq.desc()).limit(1))
+        return {**run_out(run), "brief": brief.brief if brief else None,
+                "funnel": (applied.output or {}).get("funnel") if applied else None}
 
 
 @router.get("/scouts/{scout_id}/runs")
@@ -103,3 +106,28 @@ def step_out(step):
     return {key: getattr(step, key) for key in ("seq", "parent_seq", "kind", "title", "actor", "status", "started",
                                                  "finished", "input", "output", "reason", "tokens_in", "tokens_out",
                                                  "web_searches")}
+
+
+POSTING_FIELDS = ("id", "provider_id", "source", "via", "url", "title", "company", "location", "created",
+                  "date_estimated", "undated", "pay", "work_mode", "seniority", "fate", "fate_reason", "duplicate_of",
+                  "found_by_step")
+
+
+@router.get("/runs/{run_id}/postings")
+def list_postings(run_id: str, request: HTTPRequest, fate: str | None = None, source: str | None = None,
+                  q: str | None = None, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+                  user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        owned_run(session, run_id, user)
+        query = select(Posting).where(Posting.run_id == run_id)
+        if fate:
+            query = query.where(Posting.fate == fate)
+        if source:
+            query = query.where(Posting.source == source)
+        if q:
+            pattern = f"%{q[:80]}%"
+            query = query.where(Posting.title.ilike(pattern) | Posting.company.ilike(pattern))
+        total = session.scalar(select(func.count()).select_from(query.subquery()))
+        rows = session.scalars(query.order_by(Posting.fate != "kept", Posting.created.desc(), Posting.id)
+                               .limit(limit).offset(offset)).all()
+        return {"total": total, "items": [{key: getattr(row, key) for key in POSTING_FIELDS} for row in rows]}

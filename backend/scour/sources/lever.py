@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from .base import PayRange, JobPosting, title_matches, matching_location, https_url, fetch_jobs
+from .base import JobPosting, PayRange, fetch_jobs, https_url, matching_location, screen
 from .ashby import Ashby
 
 
@@ -25,18 +25,14 @@ class Lever(Ashby):
 
     def parse(self, item, slug, query, start, place=None):
         date = datetime.fromtimestamp(item["createdAt"] / 1000, tz=timezone.utc)
-        if date < start:
-            return None
         title = item["text"].strip()
-        if not title_matches(query.title, title):
-            return None
         categories = item.get("categories") or {}
         country = item.get("country") or ""
         names = categories.get("allLocations") or [categories.get("location") or ""]
         location = next((found for name in names if (found := matching_location(
             {"location": name, "address": {"postalAddress": {"addressCountry": country}}}, query, place))), None)
-        if not location:
-            return None
+        screen(query, place, start, source=self.name, title=title, location=location, raw_location=", ".join(names),
+               created=date, company=self.employers[slug], url=item.get("hostedUrl"))
         url = https_url(item["hostedUrl"], "jobs.lever.co")
         salary = item.get("salaryRange") or {}
         pay = None
