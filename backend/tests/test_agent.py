@@ -238,3 +238,46 @@ def test_trace_records_rejections_broadening_and_clarification():
     assert kinds.count("broaden.chosen") == 2 and kinds.count("round.checked") == 3
     assert all(step["actor"] == "rule" for step in recorder.steps if step["kind"] == "broaden.chosen")
     assert kinds[-2:] == ["metrics.computed", "brief.written"]
+
+
+class PagedWeb:
+    def __init__(self):
+        self.calls = 0
+
+    def search(self, query, place, token=None, now=None):
+        self.calls += 1
+        postings = [posting(300 + self.calls * 10 + i, title=query.title, source="Google Jobs") for i in range(20)]
+        return JobPage(query=query, postings=postings, boards_checked=["Google Jobs"], next_page="next")
+
+
+def run_with_quota(used, tool_rounds, titles=("Business data analyst",)):
+    recorder = MemoryRecorder(web_used=used)
+    config = {"configurable": {"thread_id": f"quota-{used}", "recorder": recorder}}
+    web = PagedWeb()
+    model = FakeModel(structured={"PlanDraft": {"title_variants": list(titles), "use_web_search": True,
+                                                "rationale": "x"}}, tool_rounds=tool_rounds)
+    graph = build_graph(deps=fake_deps(model, FakeBoards([]), web))
+    graph.invoke({"request": BENGALURU}, config)
+    graph.invoke(Command(resume={"approved": True, "titles": None}), config)
+    return recorder, web, graph.get_state(config).values
+
+
+def test_monthly_web_limit_stops_web_calls_and_says_why():
+    two_web = [("search_web_jobs", {"title": "Data analyst", "page": 1}),
+               ("search_web_jobs", {"title": "Business data analyst", "page": 1})]
+    recorder, web, values = run_with_quota(239, [two_web])
+    assert web.calls == 1
+    assert [call.error for call in values["calls"] if call.error] == ["Rejected: monthly web search limit reached."]
+    assert any(step["title"].endswith("monthly web search limit reached") for step in recorder.steps)
+    recorder, web, values = run_with_quota(240, [two_web])
+    plan = next(step for step in recorder.steps if step["kind"] == "plan.drafted")
+    assert web.calls == 0 and not values["plan"].web_search
+    assert "web search off" in plan["title"] and "240 of 250 monthly searches are used" in plan["reason"]
+
+
+def test_model_steps_carry_token_counts():
+    recorder, _, _ = run_with_quota(0, [[("search_web_jobs", {"title": "Data analyst", "page": 1})]])
+    tokens = {step["kind"]: (step.get("tokens_in", 0), step.get("tokens_out", 0)) for step in recorder.steps}
+    assert tokens["plan.drafted"] == (100, 20) and tokens["tool.proposed"] == (100, 20)
+    assert tokens["round.checked"] == (0, 0) and tokens["metrics.computed"] == (0, 0)
+    assert recorder.web_searches_this_month() == 1

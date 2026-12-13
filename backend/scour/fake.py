@@ -17,6 +17,11 @@ BOARDS = ["Ashby", "Greenhouse", "Lever"]
 BROAD_ROLES = {"engineer", "manager", "analyst", "developer", "designer", "consultant", "specialist"}
 
 
+def usage(messages, answer):
+    prompt = sum(len(str(text)) for _, text in messages) // 4
+    return SimpleNamespace(usage_metadata={"input_tokens": prompt, "output_tokens": len(str(answer)) // 4 + 1})
+
+
 def seed(*parts):
     return int(sha1("|".join(map(str, parts)).encode()).hexdigest(), 16)
 
@@ -73,7 +78,10 @@ class ScriptedModel:
         class Runner:
             def invoke(self, messages):
                 model.prompts.append((schema.__name__, messages))
-                return model.answer(schema, json.loads(messages[-1][1]))
+                parsed = model.answer(schema, json.loads(messages[-1][1]))
+                if config.get("include_raw"):
+                    return {"raw": usage(messages, parsed), "parsed": parsed, "parsing_error": None}
+                return parsed
 
         return Runner()
 
@@ -105,7 +113,8 @@ class ScriptedModel:
         class Runner:
             def invoke(self, messages):
                 model.prompts.append(("tools", messages))
-                return SimpleNamespace(tool_calls=model.calls(names, json.loads(messages[-1][1])))
+                calls = model.calls(names, json.loads(messages[-1][1]))
+                return SimpleNamespace(tool_calls=calls, usage_metadata=usage(messages, calls).usage_metadata)
 
         return Runner()
 

@@ -2,13 +2,12 @@ import argparse
 import json
 import os
 
-import httpx
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from pydantic import BaseModel, ConfigDict
 
 from scour.agent.graph import BoardArgs, search_company_boards
-from scour.sources import Ashby, GoogleJobs, Greenhouse, JobQuery, JobsError, Lever, search_boards
+from scour.sources import http_client, Ashby, GoogleJobs, Greenhouse, JobQuery, JobsError, Lever, search_boards
 from scour import REPO
 from scour.places import PLACES
 
@@ -24,7 +23,7 @@ MARKETS = {"Bengaluru": "1277333", "Austin": "4671654"}
 
 def probe_boards(title="Engineer"):
     summaries = []
-    with httpx.Client() as client:
+    with http_client() as client:
         for name, place_id in MARKETS.items():
             place = PLACES[place_id]
             query = JobQuery(country=place.country, title=title, location=place.label, max_age_days=30)
@@ -43,7 +42,7 @@ def probe_boards(title="Engineer"):
 
 def probe_web(key, title="Data analyst"):
     summaries = []
-    with httpx.Client() as client:
+    with http_client() as client:
         for name, place_id in MARKETS.items():
             place = PLACES[place_id]
             query = JobQuery(country=place.country, title=title, location=place.label, max_age_days=30)

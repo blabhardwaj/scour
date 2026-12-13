@@ -1,5 +1,5 @@
 from .base import (GENERIC_WORDS, JobPage, JobPosting, JobQuery, JobsError, PayRange, clear_cache, compensation,
-                   fetch_jobs, matching_location, title_matches, tokens)
+                   fetch_jobs, http_client, matching_location, title_matches, tokens)
 from .ashby import EMPLOYERS, Ashby
 from .greenhouse import GREENHOUSE_EMPLOYERS, Greenhouse
 from .lever import LEVER_EMPLOYERS, Lever

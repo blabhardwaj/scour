@@ -18,8 +18,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from scour import fake_mode
 from scour.agent.intake import Request, clarify, rule_questions
+from scour.agent.llm import Meter, structured, tool_calls
 from scour.sources import (GENERIC_WORDS, Ashby, GoogleJobs, Greenhouse, JobPage, JobPosting, JobQuery, JobsError, Lever,
-                           PayRange, search_boards, serpapi_key, title_matches, tokens)
+                           PayRange, http_client, search_boards, serpapi_key, title_matches, tokens)
 from scour.places import PLACES, normalise, resolve_exact
 from scour.trace.recorder import recorder_of
 from scour.analysis.brief import BatchResult, MarketBrief, RunFacts, build_brief, extract_batch, redact
@@ -27,6 +28,7 @@ from scour.analysis.brief import BatchResult, MarketBrief, RunFacts, build_brief
 MAX_BROADENING = 2
 MAX_CALLS_PER_ROUND = 4
 MAX_WEB_CALLS = 6
+WEB_MONTHLY_STOP = 240
 ANALYSE_LIMIT = 48
 BATCH_SIZE = 12
 SERIALIZED_TYPES = [("scour.agent.intake", "Request"), ("scour.agent.graph", "SearchPlan"),
@@ -166,7 +168,7 @@ class Deps:
     model: Callable[[], Any] = default_model
     providers: Callable[[httpx.Client], list] = lambda client: [Ashby(client), Greenhouse(client), Lever(client)]
     web: Callable[[httpx.Client], Any] = default_web
-    client: Callable[[], httpx.Client] = httpx.Client
+    client: Callable[[], httpx.Client] = http_client
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
     outage: Event = field(default_factory=Event)
 
@@ -227,11 +229,11 @@ def call_key(tool_name, title, window, page):
     return (tool_name, title.casefold(), window if tool_name == "search_company_boards" else 0, page)
 
 
-def model_call(model, schema, messages):
+def model_call(model, schema, messages, meter=None):
     if model is None:
         return None
     try:
-        return model.with_structured_output(schema, method="json_schema", strict=True).invoke(messages)
+        return structured(model, schema, messages, meter)
     except (APIConnectionError, APIStatusError, ValidationError, ValueError, TypeError):
         return None
 
@@ -318,11 +320,12 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                 unresolved = "Which city or region in India or the United States should the search cover?"
         questions = rule_questions(request, history)
         asked_by = "rule"
+        meter = Meter()
         if unresolved:
             questions["location"] = unresolved
         answered = {key for round_answers in history for key in round_answers}
         if len(history) < 2:
-            clarity = model_call(deps.model(), Clarity, [
+            clarity = model_call(deps.model(), Clarity, meter=meter, messages=[
                 ("system", "Decide whether a hiring request is specific enough to search job ads. The role is unclear "
                  "when it is a broad family that spans different professions, such as Engineer (software, civil or "
                  "mechanical), or is not a job title. The location is unclear when it is a whole state or country and "
@@ -342,7 +345,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
             status = "edit" if len(history) >= 2 else "clarify"
         recorder = recorder_of(config)
         recorder.step("request.understood", f"Understood the request: {request.role} in {request.location}",
-                      actor="rule", output=request.model_dump())
+                      actor="rule", output=request.model_dump(), **meter.tokens())
         if status == "clarify":
             recorder.step("clarify.asked", f"Asked {len(questions)} question{'s' * (len(questions) != 1)}: "
                           + " ".join(questions.values()), actor=asked_by, status="waiting", output=questions)
@@ -354,7 +357,12 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
     def plan(state: Scout, config: RunnableConfig):
         request = state["request"]
         web = deps.web_enabled()
-        draft = model_call(deps.model(), PlanDraft, [
+        quota_note = ""
+        if web and recorder_of(config).web_searches_this_month() >= WEB_MONTHLY_STOP:
+            web = False
+            quota_note = f" Web search is off: {WEB_MONTHLY_STOP} of 250 monthly searches are used."
+        meter = Meter()
+        draft = model_call(deps.model(), PlanDraft, meter=meter, messages=[
             ("system", "Plan a job-ad search for a hiring market brief. Suggest up to three alternative job titles that "
              "employers use for the same profession and seniority, each sharing a key word with the role, or none "
              "if the role is already standard. Set use_web_search to true unless the role is a technology role that "
@@ -370,7 +378,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         recorder_of(config).step(
             "plan.drafted", f"Drafted the plan: {', '.join(titles)}, {drafted.window_days} days, "
             f"web search {'on' if drafted.web_search else 'off'}", actor="model" if draft else "rule",
-            output=drafted.model_dump(), reason=drafted.rationale)
+            output=drafted.model_dump(), reason=drafted.rationale + quota_note, **meter.tokens())
         return {"plan": drafted}
 
     def review(state: Scout, config: RunnableConfig):
@@ -394,9 +402,10 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         found = len(relevant(state, deps.now()))
         proposed, chosen_by = [], "model"
         model = deps.model()
+        meter = Meter()
         if model is not None:
             try:
-                response = model.bind_tools(tools, tool_choice="required").invoke([
+                response = tool_calls(model, tools, meter=meter, messages=[
                     ("system", "You choose job-search tool calls for a hiring market brief. Use only approved titles. "
                      "Never set max_age_days above the plan window. The location is fixed by the tools. Do not repeat "
                      f"a call already made. Make two to {MAX_CALLS_PER_ROUND} calls this round, in parallel. Company "
@@ -414,36 +423,38 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                                                                     "returned", "new", "error"}) for call in calls],
                     })),
                 ])
-                proposed = [{"name": call["name"], "args": call["args"]} for call in response.tool_calls]
+                proposed = [{"name": call["name"], "args": call["args"]} for call in response]
             except (APIConnectionError, APIStatusError, ValueError, TypeError):
                 proposed = []
         recorder = recorder_of(config)
         if proposed:
             recorder.step("tool.proposed", f"Round {round_ + 1}: the model proposed {len(proposed)} call"
-                          f"{'s' * (len(proposed) != 1)}", actor="model", output={"calls": proposed})
-        accepted, rejected = check_calls(proposed, state, round_)
+                          f"{'s' * (len(proposed) != 1)}", actor="model", output={"calls": proposed}, **meter.tokens())
+        month = recorder.web_searches_this_month()
+        accepted, rejected = check_calls(proposed, state, round_, month)
         for call in rejected:
             recorder.step("tool.rejected", f"Rejected {describe(call.tool, call.title, call.window_days, call.page)}: "
                           + call.error.removeprefix("Rejected: ").rstrip("."), actor="rule", status="rejected",
                           input=call.model_dump(include={"tool", "title", "window_days", "page"}), reason=call.error)
         pending = [{**call, "chosen_by": chosen_by} for call in accepted]
         if not accepted:
-            accepted, _ = check_calls(fallback_calls(state), state, round_)
+            accepted, _ = check_calls(fallback_calls(state), state, round_, month)
             pending = [{**call, "chosen_by": "fallback"} for call in accepted]
             recorder.step("tool.proposed", f"Round {round_ + 1}: no usable model calls, using {len(accepted)} "
-                          "fallback call" + "s" * (len(accepted) != 1), actor="rule", output={"calls": accepted})
+                          "fallback call" + "s" * (len(accepted) != 1), actor="rule", output={"calls": accepted},
+                          **(meter.tokens() if not proposed else {}))
         web_unused = not any(call.tool == "search_web_jobs" and not call.error for call in calls)
         if (current.web_search and round_ >= 1 and web_unused and found < current.minimum
                 and not any(call["name"] == "search_web_jobs" for call in pending)):
             guard, _ = check_calls([{"name": "search_web_jobs", "args": {"title": current.titles[0], "page": 1}}],
-                                   state, round_)
+                                   state, round_, month)
             pending += [{**call, "chosen_by": "fallback"} for call in guard]
             if guard:
                 recorder.step("tool.proposed", f"Added a web search for '{current.titles[0]}': {found} relevant ads, "
                               f"below the minimum of {current.minimum}", actor="rule", output={"calls": guard})
         return {"pending": pending, "calls": rejected}
 
-    def check_calls(proposed, state, round_):
+    def check_calls(proposed, state, round_, month_used=0):
         current = state["plan"]
         allowed = {title.casefold(): title for title in current.titles}
         made = {call_key(call.tool, call.title, call.window_days, call.page)
@@ -484,6 +495,9 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
             if name == "search_web_jobs":
                 if web_used >= MAX_WEB_CALLS:
                     rejected.append(log.model_copy(update={"error": "Rejected: web search budget used."}))
+                    continue
+                if month_used + len(paged) >= WEB_MONTHLY_STOP:
+                    rejected.append(log.model_copy(update={"error": "Rejected: monthly web search limit reached."}))
                     continue
                 done = pages_done.get(args.title.casefold(), 0)
                 if page != done + 1 or args.title.casefold() in paged or (
@@ -592,7 +606,8 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
     def broaden(state: Scout, config: RunnableConfig):
         current, request = state["plan"], state["request"]
         found = len(relevant(state, deps.now()))
-        choice = model_call(deps.model(), Broadening, [
+        meter = Meter()
+        choice = model_call(deps.model(), Broadening, meter=meter, messages=[
             ("system", "Too few job ads were found. Choose one way to broaden the search without changing the "
              "location, profession or seniority: widen_window (set window_days between the current window and 90) "
              "or add_titles (one or two alternative titles employers use for the same job, each sharing a key word "
@@ -623,7 +638,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         if update is None:
             update, note = {}, "No further broadening was possible."
         recorder_of(config).step("broaden.chosen", note, actor=actor, output=update,
-                                 reason=choice.reason[:300] if choice and actor == "model" else None)
+                                 reason=choice.reason[:300] if choice and actor == "model" else None, **meter.tokens())
         return {"plan": current.model_copy(update=update), "round": state.get("round", 0) + 1,
                 "broadened": [*state.get("broadened", []), f"Broadening round {state.get('round', 0) + 1}. {note}"]}
 
@@ -647,13 +662,14 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
 
     def skills(task: BatchTask, config: RunnableConfig):
         model = None if deps.outage.is_set() else deps.model()
-        batch = extract_batch(task["excerpts"], model, deps.outage.set)
+        meter = Meter()
+        batch = extract_batch(task["excerpts"], model, deps.outage.set, meter)
         found = {skill.casefold() for skills_ in batch.mentions.values() for skill in skills_}
         recorder_of(config).step("skills.batch", f"Read skills, batch {task['batch_id'] + 1}: {len(task['excerpts'])} "
                                  f"ads, {len(found)} skills" + (" (keyword fallback)" if batch.fallback else ""),
                                  actor="rule" if batch.fallback else "model",
                                  output={"batch": task["batch_id"], "ads": len(task["excerpts"]), "skills": sorted(found),
-                                         "fallback": batch.fallback})
+                                         "fallback": batch.fallback}, **meter.tokens())
         return {"batches": {task["batch_id"]: batch}}
 
     def write_brief(state: Scout, config: RunnableConfig):
@@ -672,8 +688,9 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                          detail_errors=state.get("detail_errors", 0), rounds=state.get("round", 0),
                          broadened=state.get("broadened", []), currency=request.currency,
                          below_minimum=len(postings) < current.minimum)
+        meter = Meter()
         brief = build_brief(postings, facts, state.get("batches", {}), state.get("analysed", []),
-                            deps.model(), deps.now())
+                            deps.model(), deps.now(), meter)
         brief.clarifications = state.get("history", [])
         brief.clarification_questions = state.get("question_history", [])
         result = ResearchResult(
@@ -689,7 +706,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                                             "outlook": brief.hiring_outlook})
         recorder.step("brief.written", "Wrote the summary" + (" with the model; every number checked"
                                                               if brief.written_by == "model" else " from the template"),
-                      actor="model" if brief.written_by == "model" else "rule")
+                      actor="model" if brief.written_by == "model" else "rule", **meter.tokens())
         return {"result": result}
 
     graph = StateGraph(Scout)

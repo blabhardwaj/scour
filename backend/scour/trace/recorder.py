@@ -4,18 +4,26 @@ from uuid import uuid4
 
 from sqlalchemy import func, select
 
-from scour.db.models import Step
+from scour.db.models import Step, Usage
 
 
 def stamp():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
+def month_start():
+    return datetime.now(timezone.utc).strftime("%Y-%m-01")
+
+
 class MemoryRecorder:
-    def __init__(self):
+    def __init__(self, web_used=0):
         self.lock = Lock()
         self.steps = []
         self.seq = 0
+        self.web_used = web_used
+
+    def web_searches_this_month(self):
+        return self.web_used + sum(step.get("web_searches", 0) for step in self.steps)
 
     def step(self, kind, title, actor="system", status="ok", **details):
         with self.lock:
@@ -43,11 +51,25 @@ class TraceRecorder(MemoryRecorder):
         with sessions() as session:
             self.seq = session.scalar(select(func.max(Step.seq)).where(Step.run_id == run_id)) or 0
 
+    def web_searches_this_month(self):
+        return web_searches_this_month(self.sessions)
+
     def save(self, record):
+        day = record["finished"][:10]
         with self.sessions.begin() as session:
             session.add(Step(id=str(uuid4()), run_id=self.run_id, **record))
+            tokens = record.get("tokens_in", 0) + record.get("tokens_out", 0)
+            for provider, units in (("groq", tokens), ("serpapi", record.get("web_searches", 0))):
+                if units:
+                    session.add(Usage(id=str(uuid4()), day=day, provider=provider, run_id=self.run_id, units=units))
         if self.publish:
             self.publish(self.run_id, record)
+
+
+def web_searches_this_month(sessions):
+    with sessions() as session:
+        return session.scalar(select(func.coalesce(func.sum(Usage.units), 0)).where(
+            Usage.provider == "serpapi", Usage.day >= month_start())) or 0
 
 
 def recorder_of(config):

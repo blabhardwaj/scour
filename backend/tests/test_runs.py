@@ -118,3 +118,20 @@ def test_an_offline_run_records_the_expected_trace(tmp_path, monkeypatch):
         assert titles[6].startswith("Searched Google Jobs for 'Data analyst', page 1: 10 ads,")
         assert sum(step["web_searches"] for step in steps) == 1
         assert client.get(f"/api/v1/runs/{run['id']}/steps", params={"after": 12}).json()[0]["kind"] == "brief.written"
+
+
+def test_runs_write_token_and_web_search_usage(tmp_path, monkeypatch):
+    from sqlalchemy import func, select
+    from scour.db.models import Usage
+    from scour.trace.recorder import web_searches_this_month
+    with offline_client(tmp_path, monkeypatch) as client:
+        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
+        wait_for(client, run["id"])
+        steps = {step["kind"]: step for step in client.get(f"/api/v1/runs/{run['id']}/steps").json()}
+        assert steps["plan.drafted"]["tokens_in"] > 0 and steps["round.checked"]["tokens_in"] == 0
+        sessions = client.app.state.sessions
+        with sessions() as session:
+            totals = dict(session.execute(select(Usage.provider, func.sum(Usage.units)).group_by(Usage.provider)).all())
+        assert totals["serpapi"] == 1 and totals["groq"] > 0
+        assert web_searches_this_month(sessions) == 1

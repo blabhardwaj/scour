@@ -9,6 +9,7 @@ from scour.agent.graph import Deps
 from scour.sources import JobPosting
 
 NOW = datetime(2026, 12, 13, 12, tzinfo=timezone.utc)
+USAGE = {"input_tokens": 100, "output_tokens": 20}
 
 
 @pytest.fixture(autouse=True)
@@ -43,7 +44,10 @@ class FakeModel:
                     raise answer
                 if answer is None:
                     raise ValueError("No fake answer.")
-                return schema.model_validate(answer) if isinstance(answer, dict) else answer
+                parsed = schema.model_validate(answer) if isinstance(answer, dict) else answer
+                if config.get("include_raw"):
+                    return {"raw": SimpleNamespace(usage_metadata=USAGE), "parsed": parsed, "parsing_error": None}
+                return parsed
 
         return Runner()
 
@@ -58,7 +62,8 @@ class FakeModel:
                 calls = model.tool_rounds.pop(0) if model.tool_rounds else []
                 if isinstance(calls, Exception):
                     raise calls
-                return SimpleNamespace(tool_calls=[{"name": name, "args": args} for name, args in calls])
+                return SimpleNamespace(tool_calls=[{"name": name, "args": args} for name, args in calls],
+                                       usage_metadata=USAGE)
 
         return Runner()
 

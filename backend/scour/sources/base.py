@@ -1,10 +1,13 @@
 from datetime import datetime
+from functools import lru_cache
 import re
+import ssl
 from threading import Lock
 import time
 from typing import Literal
 from urllib.parse import urlsplit
 
+import certifi
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,6 +20,15 @@ GENERIC_WORDS = {"senior", "sr", "junior", "jr", "lead", "staff", "principal", "
 CACHE_SECONDS = 600
 _cache = {}
 _cache_lock = Lock()
+
+
+@lru_cache(maxsize=1)
+def tls_context():
+    return ssl.create_default_context(cafile=certifi.where())
+
+
+def http_client():
+    return httpx.Client(verify=tls_context())
 
 
 class JobQuery(BaseModel):

@@ -68,11 +68,14 @@ class FakeExtractor:
         self.batches = []
 
     def with_structured_output(self, schema, **config):
-        assert config == {"method": "json_schema", "strict": True}
+        assert config == {"method": "json_schema", "strict": True, "include_raw": True}
         self.schema = schema
         return self
 
     def invoke(self, messages):
+        return {"raw": None, "parsed": self.answer(messages), "parsing_error": None}
+
+    def answer(self, messages):
         import json
         batch = json.loads(messages[-1][1])
         self.batches.append(batch)
@@ -90,13 +93,13 @@ def test_batch_extraction_grounds_and_merges_variants():
 
 def test_invalid_batch_uses_local_skills_and_outage_is_reported():
     class Broken(FakeExtractor):
-        def invoke(self, messages):
+        def answer(self, messages):
             return SkillBatch(postings=[Mentions(posting_id=99, skills=["Python"])])
 
     assert extract_batch({1: "Python and Postgres"}, Broken()).fallback
 
     class Unavailable(FakeExtractor):
-        def invoke(self, messages):
+        def answer(self, messages):
             response = httpx.Response(429, request=httpx.Request("POST", "https://api.groq.com/"))
             raise RateLimitError("rate limited", response=response, body=None)
 
@@ -116,7 +119,7 @@ class Writer:
 
     def invoke(self, messages):
         self.prompts.append(messages)
-        return self.text
+        return {"raw": None, "parsed": self.text, "parsing_error": None}
 
 
 def test_model_summary_is_kept_only_when_every_number_is_grounded():

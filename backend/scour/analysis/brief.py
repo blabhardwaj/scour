@@ -10,6 +10,8 @@ from urllib.parse import quote
 from groq import APIConnectionError, APIStatusError
 from pydantic import BaseModel, ConfigDict, Field
 
+from scour.agent.llm import structured
+
 Confidence = Literal["High", "Medium", "Low"]
 Outlook = Literal["Favourable", "Competitive", "Hard to fill"]
 SKILL_ALIASES = {
@@ -134,11 +136,11 @@ def local_mentions(text):
     return [alias for alias in SKILL_ALIASES if contains(text, alias)]
 
 
-def extract_batch(batch, model, on_outage=None):
+def extract_batch(batch, model, on_outage=None, meter=None):
     prediction = None
     if model is not None:
         try:
-            prediction = model.with_structured_output(SkillBatch, method="json_schema", strict=True).invoke([
+            prediction = structured(model, SkillBatch, meter=meter, messages=[
                 ("system", "Extract at most six concrete skills per posting: tools, programming languages, platforms, "
                  "methods, certifications or domain knowledge an employer could screen for. Skip soft traits and "
                  "generic words such as analytics, communication or teamwork. Copy skill words verbatim. "
@@ -229,11 +231,11 @@ def allowed_numbers(values):
     return allowed
 
 
-def write_text(model, facts_json, template, allowed):
+def write_text(model, facts_json, template, allowed, meter=None):
     if model is None:
         return template, "template"
     try:
-        text = model.with_structured_output(BriefText, method="json_schema", strict=True).invoke([
+        text = structured(model, BriefText, meter=meter, messages=[
             ("system", "You write the summary of a hiring market brief for a customer success manager. "
              "Use only the facts provided. Every number you write must appear in the facts. Do not add "
              "percentages that are not given. Summary: two or three plain sentences about demand, pay and skills "
@@ -260,7 +262,8 @@ def describe_band(band):
             f"(median {band.median:,.0f}, {band.count} postings)")
 
 
-def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], analysed, model=None, now=None):
+def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], analysed, model=None, now=None,
+                meter=None):
     now = now or datetime.now().astimezone()
     count = len(postings)
     partial = bool(facts.source_errors)
@@ -341,7 +344,7 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
         numbers += [band.count, band.lower, band.median, band.upper]
     allowed = allowed_numbers(numbers) | {7.0}
     text, author = write_text(model if count else None, facts_json,
-                              BriefText(summary=template_summary, outlook_reason=rule_reason), allowed)
+                              BriefText(summary=template_summary, outlook_reason=rule_reason), allowed, meter)
     return MarketBrief(
         role=facts.role, location=facts.location, generated_at=now, window_days=facts.window_days,
         matched_postings=count, analysed_postings=count, employers=len(employers),
