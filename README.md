@@ -38,7 +38,6 @@ It's built with LangGraph and LangChain. The model makes the real decisions: whi
 | Counts and pay use every relevant ad, but the model reads at most 48 ads per run for skills (4 batches of 12, in parallel). With 200 ads the skill counts come from a sample, and the brief says so | Raise the cap with a cheaper model for skill reading |
 | No long-term memory yet. Preferences like currency aren't remembered across runs through a LangGraph `Store` | Add a `Store` for per-user defaults |
 | Places cover India and the United States only, from bundled GeoNames data | Add more countries |
-| The new dashboard has the overview, the two pauses and settings. The brief, evidence, run trace, inbox and sources pages are still being built. Until then the brief comes from the API (`/api/v1/runs/{id}/brief.md` or `.json`) | Finish those pages |
 | It runs as one local process on SQLite and isn't deployed | Private hosting with secure cookies |
 
 ## 3. How the agent works
