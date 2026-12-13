@@ -132,15 +132,29 @@ def test_model_summary_is_kept_only_when_every_number_is_grounded():
     assert brief.outlook_reason == "Few employers are hiring."
     invented = Writer("We found 12 [[demand.ads]] ads. Salaries average 95,000 dollars. Demand grew 40% this year.")
     brief = build_brief(postings, facts(), {}, [], invented, NOW)
-    assert brief.written_by == "template" and brief.fallback_reason == "numbers not in the cited claims: 40, 95000"
+    assert brief.written_by == "template" and brief.fallback_reason.startswith("numbers not in the cited claims: 40, 95000: We found 12 ads.")
     assert brief.summary.startswith("We found 12 [[demand.ads]] matching Data analyst ads from 4 employers")
     uncited = Writer("We found 12 ads from 4 employers. Pay was not disclosed.")
     assert build_brief(postings, facts(), {}, [], uncited, NOW).written_by == "template"
     wrong_claim = Writer("We found 12 [[demand.employers]] ads. Pay was not disclosed.")
     assert build_brief(postings, facts(), {}, [], wrong_claim, NOW).written_by == "template"
     unknown_key = Writer("We found 12 [[demand.jobs]] ads. Pay was not disclosed.")
-    assert build_brief(postings, facts(), {}, [], unknown_key, NOW).fallback_reason == "unknown claim key demand.jobs"
+    assert build_brief(postings, facts(), {}, [], unknown_key, NOW).fallback_reason.startswith("unknown claim key demand.jobs:")
     word = Writer("We found 12 [[demand.ads]] ads from 4 [[demand.employers]] employers. Only one skill was found.")
     assert build_brief(postings, facts(), {}, [], word, NOW).written_by == "template"
     one_sentence = Writer("We found 12 [[demand.ads]] ads.")
     assert build_brief(postings, facts(), {}, [], one_sentence, NOW).written_by == "template"
+
+
+def test_number_check_accepts_rounded_band_edges_and_the_window():
+    pay = [PayRange(currency="USD", interval="1 YEAR", minimum=value, maximum=value + 1)
+           for value in (100_000, 110_000, 120_000, 130_000, 140_000)]
+    postings = [listing(i, pay[i] if i < 5 else None, company=f"Employer {i % 4}") for i in range(12)]
+    upper = build_brief(postings, facts(), {}, [], now=NOW).pay_band.upper
+    assert upper != int(upper)
+    text = (f"We found 12 [[demand.ads]] ads in 30 days. The band tops out at {int(upper):,} [[pay.band]]. "
+            "Most ads are recent. Pay is often listed.")
+    brief = build_brief(postings, facts(), {}, [], Writer(text, "[[outlook]] Few employers."), NOW)
+    assert brief.written_by == "model", brief.fallback_reason
+    five = Writer("One. Two. Three. Four. Five.")
+    assert build_brief(postings, facts(), {}, [], five, NOW).fallback_reason.startswith("summary had 5 sentences")

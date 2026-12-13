@@ -2,6 +2,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from html import escape
 import json
+import math
 import re
 from statistics import median, quantiles
 from typing import Literal
@@ -238,7 +239,8 @@ def allowed_numbers(values):
     allowed = set()
     for value in values:
         if isinstance(value, (int, float)):
-            allowed.update({float(value), float(round(value)), round(float(value), 2)})
+            allowed.update({float(value), float(round(value)), float(math.floor(value)), float(math.ceil(value)),
+                            round(float(value), 2)})
     return allowed
 
 
@@ -253,7 +255,7 @@ def cited_numbers(claims, keys):
         numbers |= numbers_of(claim)
         if claim.numerator is not None and claim.denominator:
             numbers.add(round(100 * claim.numerator / claim.denominator))
-    return allowed_numbers(numbers) | {7.0}
+    return allowed_numbers(numbers | numbers_of(claims["scope.window_days"])) | {7.0}
 
 
 def ungrounded(text, claims):
@@ -277,7 +279,7 @@ def write_text(model, facts_json, template, claims, meter=None):
             ("system", "You write the summary of a hiring market brief for a customer success manager. "
              "Use only the claims provided. After every number, cite the claim it comes from as [[claim key]], "
              "for example '42 [[demand.ads]] ads'. Every number must belong to a claim you cite. Do not add "
-             "percentages that are not given. Summary: two or three plain sentences about demand, pay and skills "
+             "percentages that are not given. Summary: two to four plain sentences about demand, pay and skills "
              "for this role and location, naming the main limitation. outlook_reason: one sentence explaining "
              "the given outlook, citing [[outlook]] and any claim whose number it uses. Do not change the outlook."),
             ("human", facts_json),
@@ -288,11 +290,11 @@ def write_text(model, facts_json, template, claims, meter=None):
         return template, "template", "answer did not match the schema"
     summary = plain_text(text.summary)
     sentences = len(re.findall(r"[.!?](\s|$)", summary.strip()))
-    if not 1 < sentences <= 3 or len(summary) > 700 or len(plain_text(text.outlook_reason)) > 300:
-        return template, "template", f"summary had {sentences} sentences or was too long"
+    if not 1 < sentences <= 4 or len(summary) > 700 or len(plain_text(text.outlook_reason)) > 300:
+        return template, "template", f"summary had {sentences} sentences or was too long: {summary[:300]}"
     for part in (text.summary, text.outlook_reason):
         if problem := ungrounded(part, claims):
-            return template, "template", problem
+            return template, "template", f"{problem}: {plain_text(part)[:300]}"
     return text, "model", None
 
 
