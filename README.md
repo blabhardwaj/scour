@@ -144,7 +144,7 @@ To try it with no keys and no network calls, start it with `SCOUR_FAKE_SOURCES=1
 | `cd backend && ../.venv/Scripts/python.exe -m pytest -q` | Runs the backend tests |
 | `cd web && npm run dev` | Starts the dashboard with hot reload on port 5180, sending `/api` to port 8504 |
 | `cd web && npm run build` | Type checks and builds the dashboard into `web/dist`, which FastAPI serves |
-| `cd web && npm run e2e` | Builds nothing itself: run `npm run build` first. Starts an offline server on port 8517 with a fresh data folder and runs the two browser flows (first time: `npx playwright install chromium`) |
+| `cd web && npm run e2e` | Runs the two browser flows against an offline server on port 8517 with a fresh data folder. Run `npm run build` first, and the first time also `npx playwright install chromium` |
 | `cd web && npm run api-types` | Regenerates the TypeScript API types from the running server |
 | `.venv/Scripts/python.exe -m scour.probe boards` | Checks the job boards. `web` checks SerpApi and `groq` checks the model. It prints no keys |
 
