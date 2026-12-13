@@ -17,6 +17,7 @@ from scour.analysis.titles import group_titles
 
 Outlook = Literal["Favourable", "Competitive", "Hard to fill"]
 EXCERPT_LIMIT = 600
+PAY_VALUES_LIMIT = 20
 PERIOD_WORDS = {"1 YEAR": "year", "1 HOUR": "hour", "1 MONTH": "month"}
 
 
@@ -51,6 +52,14 @@ class PayBand(BaseModel):
     lower: float
     upper: float
     confidence: Confidence
+    evidence: list[int]
+
+
+class PayValue(BaseModel):
+    currency: str
+    interval: str
+    minimum: float
+    maximum: float
     evidence: list[int]
 
 
@@ -90,6 +99,7 @@ class MarketBrief(BaseModel):
     fallback_batches: int
     pay_reported: int
     pay_band: PayBand | None
+    pay_values: list[PayValue] = Field(default_factory=list)
     hiring_outlook: Outlook
     outlook_confidence: Confidence
     outlook_reason: str
@@ -258,6 +268,12 @@ def describe_band(band):
             f"(median {band.median:,.0f}, {band.count} postings)")
 
 
+def describe_value(item):
+    period = PERIOD_WORDS.get(item.interval)
+    return (f"{item.currency} {item.minimum:,.0f}" + (f"–{item.maximum:,.0f}" if item.maximum != item.minimum else "")
+            + (f" per {period}" if period else ", period not stated"))
+
+
 def level_reason(count, partial, label="ads kept"):
     if partial:
         return f"{count} {label}, but a source was unavailable, so Low"
@@ -388,6 +404,15 @@ def claims_for(postings, facts, batches, analysed, ids, now):
         "employers. Otherwise Competitive."), confidence=outlook_confidence, confidence_reason=(
         "Low when under 10 ads, a source failed or the search was broadened; Medium needs 25 ads and 5 employers"),
         caveats=caveats + list(facts.broadened), posting_ids=refs(everything))
+    if paid and not band:
+        figures = [{"posting_id": ids[i - 1], "currency": job.pay.currency, "interval": job.pay.interval,
+                    "minimum": job.pay.minimum, "maximum": job.pay.maximum}
+                   for i, job in enumerate(postings, 1) if job.pay][:PAY_VALUES_LIMIT]
+        book.add("pay.values", label="Pay figures, too few for a band", value={"figures": figures},
+                 numerator=len(paid), denominator=count, formula="Each disclosed pay range, listed as given",
+                 confidence="Low", confidence_reason=f"{len(paid)} figures; a band needs 5 in one currency and period",
+                 caveats=caveats + ["Too few for a band", "Ranges are as posted, not converted"],
+                 posting_ids=refs(paid[:PAY_VALUES_LIMIT]))
     return book, rule_reason, employer_keys, skill_keys, group_keys, band
 
 
@@ -414,6 +439,9 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
     skills = [finding(key) for key in skill_keys]
     pay_count, rate = claims["pay.disclosed_share"].numerator, value("pay.disclosed_share")
     hiring = value("outlook")
+    pay_values = [PayValue(currency=figure["currency"], interval=figure["interval"], minimum=figure["minimum"],
+                           maximum=figure["maximum"], evidence=[position[figure["posting_id"]]])
+                  for figure in (value("pay.values")["figures"] if "pay.values" in claims else [])]
     notes = ["Counts are unique job ads observed in the searched sources, not vacancies or candidate supply."]
     notes.extend(facts.broadened)
     if facts.below_minimum:
@@ -456,6 +484,7 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
         "top_employers": [[item.label, item.count] for item in top],
         "ads_with_pay": pay_count, "pay_disclosure_percent": rate,
         "pay_band": band.model_dump(exclude={"evidence", "confidence"}) if band else None,
+        "pay_figures_too_few_for_a_band": [describe_value(item) for item in pay_values],
         "skills_from_ads": skill_postings, "top_skills": [[item.label, item.count] for item in skills[:5]],
         "outlook": hiring, "outlook_rule": rule_reason, "limitations": notes[:4],
     })
@@ -473,6 +502,8 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
     keys |= {f"seniority.{level}": "title.seniority" for level in value("title.seniority")}
     if band:
         keys |= {f"pay_band.{field}": "pay.band" for field in ("count", "median", "lower", "upper")}
+    keys |= {f"pay_values.{i}.{field}": "pay.values"
+             for i in range(len(pay_values)) for field in ("minimum", "maximum")}
     if "title.recommended" in claims:
         keys["recommended_title"] = "title.recommended"
     return MarketBrief(
@@ -480,10 +511,12 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
         matched_postings=count, analysed_postings=skill_postings, employers=employers,
         recent_7_days=recent.model_copy(update={"label": "Published in the last seven days"}),
         top_employers=top, skills=skills, skill_postings=skill_postings, fallback_batches=failed,
-        pay_reported=pay_count, pay_band=band, hiring_outlook=hiring,
+        pay_reported=pay_count, pay_band=band, pay_values=pay_values, hiring_outlook=hiring,
         outlook_confidence=claims["outlook"].confidence, outlook_reason=text.outlook_reason, summary=text.summary,
         written_by=author, recommended_title=value("title.recommended") if "title.recommended" in claims else None,
-        recommended_pay=describe_band(band), recommended_skills=[skill.label for skill in skills[:3]],
+        recommended_pay=describe_band(band) if band or not pay_values else
+        "Too few for a band: " + "; ".join(describe_value(item) for item in pay_values[:3]),
+        recommended_skills=[skill.label for skill in skills[:3]],
         boards=facts.sources, notes=notes, title_groups=[finding(key) for key in group_keys],
         seniority=value("title.seniority"), claims=list(claims.values()), claim_keys=keys,
     )
@@ -516,6 +549,7 @@ def markdown(brief, evidence):
     else:
         lines.append(f"{brief.pay_reported} of {brief.matched_postings} postings disclosed pay. "
                      "Too few comparable figures for a salary band.")
+        lines.extend(f"- {safe(describe_value(item))} · {references(item.evidence)}" for item in brief.pay_values)
     lines.extend(["", "## Skills", ""])
     lines.extend(f"- {safe(item.label)} · {item.count}/{brief.skill_postings} ({item.confidence}) · {references(item.evidence)}"
                  for item in brief.skills)

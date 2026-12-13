@@ -320,6 +320,9 @@ function displayBrief(brief) {
       " " + period + " · Median " + number.format(band.median) + " · " + band.count +
       " postings · " + band.confidence + " confidence";
     references(pay, band.evidence);
+  } else if (brief.pay_values && brief.pay_values.length) {
+    pay.textContent = brief.recommended_pay;
+    references(pay, brief.pay_values.flatMap((item) => item.evidence));
   } else {
     pay.textContent = "Insufficient comparable pay for a salary band.";
   }

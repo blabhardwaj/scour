@@ -44,6 +44,14 @@ def slug(text):
 
 
 def numbers_of(claim: Claim):
-    values = claim.value.values() if isinstance(claim.value, dict) else [claim.value]
-    return {float(value) for value in [*values, claim.numerator, claim.denominator]
-            if isinstance(value, (int, float)) and not isinstance(value, bool)}
+    return {float(number) for number in [*numbers_in_value(claim.value), claim.numerator, claim.denominator]
+            if number is not None}
+
+
+def numbers_in_value(value):
+    if isinstance(value, bool):
+        return []
+    if isinstance(value, (int, float)):
+        return [value]
+    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else []
+    return [number for item in items for number in numbers_in_value(item)]

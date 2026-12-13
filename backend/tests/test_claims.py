@@ -77,3 +77,24 @@ def test_runs_store_claims_that_point_at_kept_ads(tmp_path, monkeypatch):
         assert {item["id"] for item in kept} >= set(claims["demand.ads"]["posting_ids"]) and kept
         exported = client.get(f"/api/v1/runs/{run['id']}/brief.json").json()
         assert exported["schema_version"] == 1 and exported["claims"] == claims
+
+
+def test_three_disclosed_figures_are_listed_as_values_not_a_band():
+    pay = [PayRange(currency="USD", interval="1 YEAR", minimum=value, maximum=value + 10_000)
+           for value in (70_000, 85_000)] + [PayRange(currency="USD", interval="1 HOUR", minimum=40, maximum=40)]
+    postings = [listing(i, pay[i] if i < 3 else None, company=f"Employer {i}") for i in range(8)]
+    brief = build_brief(postings, facts(), {}, [], now=NOW, ids=[f"ad-{i}" for i in range(8)])
+    claims = {claim.key: claim for claim in brief.claims}
+    assert brief.pay_band is None and "pay.band" not in claims
+    assert [(item.minimum, item.maximum, item.evidence) for item in brief.pay_values] == [
+        (70_000, 80_000, [1]), (85_000, 95_000, [2]), (40, 40, [3])]
+    assert claims["pay.values"].label == "Pay figures, too few for a band"
+    assert claims["pay.values"].posting_ids == ["ad-0", "ad-1", "ad-2"]
+    assert (claims["pay.disclosed_share"].numerator, claims["pay.disclosed_share"].denominator) == (3, 8)
+    assert brief.recommended_pay.startswith("Too few for a band: USD 70,000–80,000 per year")
+    assert "USD 40 per hour" in brief.recommended_pay
+    for path, number in numeric_leaves(brief.model_dump(mode="json")):
+        assert float(number) in numbers_of(claims[brief.claim_keys[path]]), path
+    evidence = [SimpleNamespace(title=j.title, employer=j.company, location=j.location, source=j.source, via=None,
+                                published=j.created, date_estimated=False, undated=False, url=j.url) for j in postings]
+    assert "- USD 85,000–95,000 per year · [2](#posting-2)" in markdown(brief, evidence)
