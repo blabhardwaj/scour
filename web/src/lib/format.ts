@@ -3,17 +3,17 @@ import type { Schemas } from "@/api/client";
 const PERIODS: Record<string, string> = { "1 YEAR": "a year", "1 MONTH": "a month", "1 HOUR": "an hour" };
 const SYMBOLS: Record<string, string> = { INR: "₹", USD: "$" };
 
-function amount(value: number, currency: string, interval: string) {
-  if (interval === "1 YEAR" && currency === "INR" && value >= 100_000) return `${Math.round(value / 100_000)}`;
-  if (interval === "1 YEAR" && value >= 1000) return `${Math.round(value / 1000)}`;
-  return Math.round(value).toLocaleString("en-IN");
+function amount(value: number, currency: string, interval: string, round: (n: number) => number) {
+  if (interval === "1 YEAR" && currency === "INR" && value >= 100_000) return `${round(value / 100_000)}`;
+  if (interval === "1 YEAR" && value >= 1000) return `${round(value / 1000)}`;
+  return round(value).toLocaleString("en-IN");
 }
 
 export function payBand(band: Schemas["PayBandOut"]) {
   const unit = band.interval !== "1 YEAR" ? "" : band.currency === "INR" && band.lower >= 100_000 ? " L" : band.lower >= 1000 ? "k" : "";
   const symbol = SYMBOLS[band.currency] ?? `${band.currency} `;
   const period = PERIODS[band.interval] ?? "";
-  return `${symbol}${amount(band.lower, band.currency, band.interval)}–${amount(band.upper, band.currency, band.interval)}${unit} ${period}`.trim();
+  return `${symbol}${amount(band.lower, band.currency, band.interval, Math.floor)}–${amount(band.upper, band.currency, band.interval, Math.ceil)}${unit} ${period}`.trim();
 }
 
 export function relativeTime(iso: string, now = Date.now()) {

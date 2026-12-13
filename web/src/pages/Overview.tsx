@@ -37,6 +37,13 @@ function NewScout({ initialRole }: { initialRole: string }) {
   );
 }
 
+function planLine(plan: Record<string, unknown> | null | undefined) {
+  const titles = Array.isArray(plan?.titles) ? (plan.titles as string[]).join(", ") : "";
+  const days = typeof plan?.window_days === "number" ? `last ${plan.window_days} days` : "";
+  const web = plan?.web_search ? "web search on" : "company boards only";
+  return `Plan: ${[titles, days, web].filter(Boolean).join(" · ")}.`;
+}
+
 function NeedsYou({ item }: { item: InboxItem }) {
   const pause = item.pause;
   const questions = pause?.questions ?? {};
@@ -61,7 +68,7 @@ function NeedsYou({ item }: { item: InboxItem }) {
       <span className="min-w-[240px] flex-1">
         <strong>{item.scout.role} · {item.scout.location_label}</strong>{" "}
         <span className="text-muted">
-          {isPlan ? "The agent's plan is ready for your review." : Object.values(questions).join(" ")}
+          {isPlan ? planLine(pause.plan) : Object.values(questions).join(" ")}
         </span>
       </span>
       {Object.entries(questions).map(([key, question]) => key === "location"
@@ -77,10 +84,49 @@ function NeedsYou({ item }: { item: InboxItem }) {
   );
 }
 
+function Outlook({ run }: { run: ScoutItem["latest_run"] }) {
+  if (run?.status === "done" && run.outlook) return (
+    <><span className="block font-medium">{run.outlook}</span>
+      {run.outlook_confidence && <ConfidenceSignal level={run.outlook_confidence} />}</>
+  );
+  return (
+    <><span className="block font-medium">—</span>
+      <span className="text-xs text-muted">
+        {ACTIVE.has(run?.status ?? "") ? "after this run" : run?.status === "needs_input" ? "waiting" : ""}
+      </span></>
+  );
+}
+
+function Pay({ run }: { run: ScoutItem["latest_run"] }) {
+  if (run?.pay_band) return <>{payBand(run.pay_band)}</>;
+  if (run?.status === "done") return <span className="text-muted">Too few published ({run.pay_reported ?? 0})</span>;
+  return <span className="text-muted">—</span>;
+}
+
+function Card({ item }: { item: ScoutItem }) {
+  const run = item.latest_run;
+  return (
+    <li>
+      <Link to={`/scouts/${item.id}`} className="flex flex-col gap-2 border-b border-hairline py-3 text-ink no-underline">
+        <span className="flex items-start justify-between gap-3">
+          <span><span className="block font-semibold">{item.role}</span>
+            <span className="text-xs text-muted">{item.location_label}</span></span>
+          {run && <StatusDot status={run.status} />}
+        </span>
+        <span className="grid grid-cols-3 gap-3">
+          <span><Outlook run={run} /></span>
+          <span><span className="num block font-semibold">{run?.ads ?? "—"}</span>
+            <span className="text-xs text-muted">ads</span></span>
+          <span className="text-xs"><Pay run={run} /></span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
 function Row({ item }: { item: ScoutItem }) {
   const run = item.latest_run;
   const active = ACTIVE.has(run?.status ?? "");
-  const done = run?.status === "done";
   const took = run && duration(run.started, run.finished);
   return (
     <tr className="border-b border-hairline align-middle hover:bg-hover">
@@ -90,26 +136,14 @@ function Row({ item }: { item: ScoutItem }) {
           <span className="text-xs text-muted">{item.location_label}</span>
         </Link>
       </td>
-      <td className="px-3 py-3">
-        {done && run?.outlook ? (
-          <><span className="block font-medium">{run.outlook}</span>
-            {run.outlook_confidence && <ConfidenceSignal level={run.outlook_confidence} />}</>
-        ) : (
-          <><span className="block font-medium">—</span>
-            <span className="text-xs text-muted">{active ? "after this run" : run?.status === "needs_input" ? "waiting" : ""}</span></>
-        )}
-      </td>
+      <td className="px-3 py-3"><Outlook run={run} /></td>
       <td className="px-3 py-3">
         <span className="flex items-center gap-2">
           <span className="num min-w-[22px] font-semibold">{run?.ads ?? "—"}</span>
           <Sparkline values={item.history} />
         </span>
       </td>
-      <td className="px-3 py-3">
-        {run?.pay_band ? payBand(run.pay_band)
-          : done ? <span className="text-muted">Too few published ({run?.pay_reported ?? 0})</span>
-          : <span className="text-muted">—</span>}
-      </td>
+      <td className="px-3 py-3"><Pay run={run} /></td>
       <td className="hidden px-3 py-3 lg:table-cell">
         {run ? (
           <><RunRibbon marks={item.ribbon} active={active} />
@@ -158,7 +192,9 @@ export function Overview() {
             No roles yet. Type a role and a city above, then press Run.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="m-0 list-none p-0 sm:hidden">{items.map((item) => <Card key={item.id} item={item} />)}</ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[600px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-line text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
@@ -169,6 +205,7 @@ export function Overview() {
               <tbody>{items.map((item) => <Row key={item.id} item={item} />)}</tbody>
             </table>
           </div>
+          </>
         )}
         <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted">
           {RIBBON_LEGEND.map(([mark, label]) => (
