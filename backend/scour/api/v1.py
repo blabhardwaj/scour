@@ -196,6 +196,25 @@ class RunDetail(RunOut):
     changes: Changes | None
 
 
+class CompareSide(BaseModel):
+    run: RunOut
+    scout: ScoutOut
+    summary: RunSummaryOut
+    claims: dict[str, ClaimOut]
+
+
+class CompareRow(BaseModel):
+    key: str
+    a: ClaimOut | None
+    b: ClaimOut | None
+
+
+class CompareOut(BaseModel):
+    a: CompareSide
+    b: CompareSide
+    rows: list[CompareRow]
+
+
 class ScoutCreated(BaseModel):
     scout: ScoutOut
     run: RunOut | None
@@ -462,7 +481,7 @@ def claims_of(session, run_id):
             for row in rows}
 
 
-@router.get("/runs/compare")
+@router.get("/runs/compare", response_model=CompareOut)
 def compare_runs(a: str, b: str, request: HTTPRequest, user=Depends(session_user)):
     with request.app.state.sessions() as session:
         runs = [owned_run(session, run_id, user) for run_id in (a, b)]

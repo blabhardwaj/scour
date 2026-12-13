@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { useMe } from "@/api/hooks";
 import { AppShell } from "@/components/AppShell";
+import { Compare } from "@/pages/Compare";
 import { Inbox } from "@/pages/Inbox";
 import { Overview } from "@/pages/Overview";
 import { Placeholder } from "@/pages/Placeholder";
@@ -12,7 +13,7 @@ import { SignIn } from "@/pages/SignIn";
 import { Sources } from "@/pages/Sources";
 
 const TITLES: Record<string, string> = { "/": "Roles", "/inbox": "Inbox", "/runs": "Runs", "/sources": "Sources",
-  "/settings": "Settings" };
+  "/settings": "Settings", "/compare": "Runs" };
 
 function Protected() {
   const me = useMe();
@@ -30,6 +31,7 @@ export function App() {
         <Route index element={<Overview />} />
         <Route path="inbox" element={<Inbox />} />
         <Route path="runs" element={<Runs />} />
+        <Route path="compare" element={<Compare />} />
         <Route path="sources" element={<Sources />} />
         <Route path="scouts/:id" element={<Scout />} />
         <Route path="runs/:id" element={<RunTrace />} />

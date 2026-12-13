@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { Download, RotateCw, Square } from "lucide-react";
+import { Download, RotateCw, Square, Columns2 } from "lucide-react";
 import { useCancelRun, useRun, useRunAgainWith, useRunEvents, useScout } from "@/api/hooks";
 import { NeedsYou } from "@/components/NeedsYou";
 import { StatusDot } from "@/components/StatusDot";
@@ -83,6 +83,7 @@ export function Scout() {
             <>
               <a className={SECONDARY} href={`/api/v1/runs/${chosen.id}/brief.md`}><Download size={13} aria-hidden="true" />Markdown</a>
               <a className={SECONDARY} href={`/api/v1/runs/${chosen.id}/brief.json`}><Download size={13} aria-hidden="true" />JSON</a>
+              <Link className={SECONDARY} to={`/compare?a=${chosen.id}`}><Columns2 size={13} aria-hidden="true" />Compare</Link>
             </>
           )}
           {chosen && live && (

@@ -3,6 +3,7 @@ import { useRuns, type RunItem } from "@/api/hooks";
 import { StatusDot } from "@/components/StatusDot";
 import { duration, payBand, relativeTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { SECONDARY } from "@/lib/ui";
 
 const FILTERS = [["", "All"], ["running", "Running"], ["needs_input", "Waiting on you"], ["done", "Done"],
   ["failed", "Failed"], ["cancelled", "Stopped"]] as const;
@@ -41,9 +42,12 @@ export function Runs() {
   const items = runs.data ?? [];
   return (
     <div className="mx-auto flex max-w-[1124px] flex-col gap-5">
-      <header>
-        <h1 className="m-0 text-[22px] font-semibold tracking-tight">Runs</h1>
-        <p className="m-0 mt-0.5 text-muted">Every run across your roles, newest first, with what it found and what it cost.</p>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="m-0 text-[22px] font-semibold tracking-tight">Runs</h1>
+          <p className="m-0 mt-0.5 text-muted">Every run across your roles, newest first, with what it found and what it cost.</p>
+        </div>
+        <Link to="/compare" className={SECONDARY}>Compare two runs</Link>
       </header>
       <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1.5">
         {FILTERS.map(([value, label]) => (

@@ -106,6 +106,13 @@ export function useRun(id: string | undefined) {
   return useQuery({ queryKey: ["run", id], queryFn: () => api<RunDetail>(`/api/v1/runs/${id}`), enabled: Boolean(id) });
 }
 
+export type Comparison = Schemas["CompareOut"];
+
+export function useCompare(a: string | null, b: string | null) {
+  return useQuery({ queryKey: ["compare", a, b], enabled: Boolean(a && b && a !== b),
+    queryFn: () => api<Comparison>(`/api/v1/runs/compare?a=${a}&b=${b}`) });
+}
+
 export function useCancelRun() {
   const refresh = useRefreshRuns();
   return useMutation({

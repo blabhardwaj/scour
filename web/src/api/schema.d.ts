@@ -414,6 +414,30 @@ export interface components {
             /** Posting Ids */
             posting_ids: string[];
         };
+        /** CompareOut */
+        CompareOut: {
+            a: components["schemas"]["CompareSide"];
+            b: components["schemas"]["CompareSide"];
+            /** Rows */
+            rows: components["schemas"]["CompareRow"][];
+        };
+        /** CompareRow */
+        CompareRow: {
+            /** Key */
+            key: string;
+            a: components["schemas"]["ClaimOut"] | null;
+            b: components["schemas"]["ClaimOut"] | null;
+        };
+        /** CompareSide */
+        CompareSide: {
+            run: components["schemas"]["RunOut"];
+            scout: components["schemas"]["ScoutOut"];
+            summary: components["schemas"]["RunSummaryOut"];
+            /** Claims */
+            claims: {
+                [key: string]: components["schemas"]["ClaimOut"];
+            };
+        };
         /** FailedRunOut */
         FailedRunOut: {
             /** Id */
@@ -1362,7 +1386,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["CompareOut"];
                 };
             };
             /** @description Validation Error */
