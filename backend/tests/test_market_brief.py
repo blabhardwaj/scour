@@ -158,3 +158,14 @@ def test_number_check_accepts_rounded_band_edges_and_the_window():
     assert brief.written_by == "model", brief.fallback_reason
     five = Writer("One. Two. Three. Four. Five.")
     assert build_brief(postings, facts(), {}, [], five, NOW).fallback_reason.startswith("summary had 5 sentences")
+
+
+def test_model_sees_pay_in_whole_units():
+    pay = [PayRange(currency="USD", interval="1 YEAR", minimum=value, maximum=value + 1)
+           for value in (100_000, 110_000, 120_000, 130_000, 140_000, 150_000)]
+    postings = [listing(i, pay[i] if i < 6 else None, company=f"Employer {i % 4}") for i in range(12)]
+    writer = Writer("We found 12 [[demand.ads]] ads. Pay was listed.")
+    brief = build_brief(postings, facts(), {}, [], writer, NOW)
+    assert brief.pay_band.median != int(brief.pay_band.median)
+    prompt = str(writer.prompts[-1])
+    assert str(brief.pay_band.median) not in prompt and f"{round(brief.pay_band.median)}" in prompt

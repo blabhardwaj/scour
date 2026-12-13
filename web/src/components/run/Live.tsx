@@ -63,7 +63,7 @@ export function SieveBars({ funnel }: { funnel: Funnel }) {
     <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
       {funnel.map(({ stage, count }, index) => (
         <li key={stage} className="grid grid-cols-[1fr_1.4fr] items-center gap-3 text-xs">
-          <span><span className="num">{count}</span> {stage}</span>
+          <span><span className="num">{count}</span> {stage === "found" ? "ads checked" : stage}</span>
           <span className="h-1 rounded-full bg-hairline">
             <span className={cn("block h-1 rounded-full", index === funnel.length - 1 ? "bg-sky" : "bg-navy")}
                   style={{ width: `${(100 * count) / top}%` }} />

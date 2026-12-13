@@ -7,7 +7,7 @@ import { ClaimDrawer } from "@/components/run/ClaimDrawer";
 import { SieveBars } from "@/components/run/Live";
 import { SinceLast } from "@/components/run/SinceLast";
 import { cn } from "@/lib/cn";
-import { payBand, payRange, relativeTime } from "@/lib/format";
+import { payBand, payRange, payValue, relativeTime } from "@/lib/format";
 import { SECONDARY } from "@/lib/ui";
 
 type Claim = Schemas["ClaimOut"];
@@ -51,7 +51,7 @@ function cards(brief: Brief, claims: Record<string, Claim>): Card[] {
   if (claims[pay]) {
     const values = brief.pay_values.slice(0, 3).map((value) => payRange(value.currency, value.interval, value.minimum, value.maximum));
     found.push({ id: "pay", name: "Pay", headline: brief.pay_band ? payBand(brief.pay_band) : "Too few for a band",
-      detail: brief.pay_band ? `Median ${payRange(brief.pay_band.currency, brief.pay_band.interval, brief.pay_band.median, brief.pay_band.median)}, middle half of ${brief.pay_band.count} ads with pay.`
+      detail: brief.pay_band ? `Median ${payValue(brief.pay_band.currency, brief.pay_band.interval, brief.pay_band.median)}, middle half of ${brief.pay_band.count} ads with pay.`
         : `${values.length ? `Published: ${values.join(", ")}. ` : ""}A band needs 5 ads with pay in one currency and period.`,
       claim: pay, squares: pay, count: ratio(claims[pay]) });
   }

@@ -81,7 +81,7 @@ export function Scout() {
               <span>Run {chosen.number} of {runs.length}</span>·<StatusDot status={status} />
               {finished && !live ? <>· <span>finished {relativeTime(finished, now).toLowerCase()}</span></>
                 : started && <>· <span>started {relativeTime(started, now).toLowerCase()}</span></>}
-              {funnel && funnel.length > 1 && <span>· {funnel[funnel.length - 2]?.count} kept from {funnel[0]?.count} found</span>}
+              {funnel && funnel.length > 1 && <span>· {funnel[funnel.length - 2]?.count} kept from {funnel[0]?.count} ads checked</span>}
               {LIVE.has(status) && <span>· you can close this page, the run keeps going</span>}
             </p>
           ) : <p className="m-0 mt-0.5 text-muted">Not run yet.</p>}

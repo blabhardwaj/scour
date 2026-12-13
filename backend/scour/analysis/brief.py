@@ -244,6 +244,21 @@ def allowed_numbers(values):
     return allowed
 
 
+def whole(value):
+    if isinstance(value, float):
+        return round(value)
+    if isinstance(value, dict):
+        return {key: whole(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [whole(item) for item in value]
+    return value
+
+
+def for_model(claim):
+    fields = claim.model_dump(include={"key", "label", "value", "unit", "numerator", "denominator"})
+    return fields | {"value": whole(fields["value"])} if claim.key.startswith("pay.") else fields
+
+
 def plain_text(text):
     return " ".join(CITATION.sub("", text).split())
 
@@ -535,8 +550,7 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
     facts_json = json.dumps({
         "role": facts.role, "location": facts.location, "outlook": hiring, "outlook_rule": rule_reason,
         "limitations": notes[:4],
-        "claims": [claim.model_dump(include={"key", "label", "value", "unit", "numerator", "denominator"})
-                   for claim in claims.values()],
+        "claims": [for_model(claim) for claim in claims.values()],
     })
     text, author, fallback = write_text(model if count else None, facts_json,
                               BriefText(summary=template_summary, outlook_reason=rule_reason), claims, meter)

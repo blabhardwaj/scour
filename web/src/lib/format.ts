@@ -14,6 +14,7 @@ function unitOf(currency: string, interval: string, value: number) {
 }
 
 export function payRange(currency: string, interval: string, lower: number, upper: number) {
+  if (lower === upper) return payValue(currency, interval, lower);
   const symbol = SYMBOLS[currency] ?? `${currency} `;
   const low = amount(lower, currency, interval, Math.floor), high = amount(upper, currency, interval, Math.ceil);
   return `${symbol}${low === high ? low : `${low}–${high}`}${unitOf(currency, interval, lower)} ${PERIODS[interval] ?? ""}`.trim();
