@@ -1,6 +1,9 @@
+import asyncio
+import json
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request as HTTPRequest
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request as HTTPRequest
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
@@ -131,3 +134,66 @@ def list_postings(run_id: str, request: HTTPRequest, fate: str | None = None, so
         rows = session.scalars(query.order_by(Posting.fate != "kept", Posting.created.desc(), Posting.id)
                                .limit(limit).offset(offset)).all()
         return {"total": total, "items": [{key: getattr(row, key) for key in POSTING_FIELDS} for row in rows]}
+
+
+LIVE = {"queued", "running"}
+HEARTBEAT_SECONDS = 15
+
+
+def sse(event, data, event_id=None):
+    head = f"id: {event_id}\n" if event_id is not None else ""
+    return f"{head}event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
+
+
+def status_of(session, run_id):
+    run = session.get(Run, run_id)
+    session.expire(run)
+    return {"type": "status", "status": run.status, "error_code": run.error_code, "error_message": run.error_message}
+
+
+@router.get("/runs/{run_id}/events")
+async def run_events(run_id: str, request: HTTPRequest, after: int = 0,
+                     last_event_id: str | None = Header(default=None), user=Depends(session_user)):
+    sessions, broker = request.app.state.sessions, request.app.state.broker
+    with sessions() as session:
+        owned_run(session, run_id, user)
+    start = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
+
+    async def stream():
+        queue = broker.subscribe(run_id)
+        sent = start
+        try:
+            with sessions() as session:
+                steps = session.scalars(select(Step).where(Step.run_id == run_id, Step.seq > sent)
+                                        .order_by(Step.seq)).all()
+                for step in steps:
+                    sent = step.seq
+                    yield sse("step", step_out(step), step.seq)
+                status = status_of(session, run_id)
+            while status["status"] in LIVE:
+                try:
+                    event = await asyncio.wait_for(queue.get(), HEARTBEAT_SECONDS)
+                except asyncio.TimeoutError:
+                    if await request.is_disconnected():
+                        return
+                    yield ": ping\n\n"
+                    with sessions() as session:
+                        status = status_of(session, run_id)
+                    continue
+                if event["type"] == "step":
+                    if event["step"]["seq"] > sent:
+                        sent = event["step"]["seq"]
+                        yield sse("step", event["step"], sent)
+                else:
+                    status = event
+            with sessions() as session:
+                for step in session.scalars(select(Step).where(Step.run_id == run_id, Step.seq > sent)
+                                            .order_by(Step.seq)).all():
+                    sent = step.seq
+                    yield sse("step", step_out(step), step.seq)
+            yield sse("run.status", {key: status[key] for key in ("status", "error_code", "error_message")})
+        finally:
+            broker.unsubscribe(run_id, queue)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

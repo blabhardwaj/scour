@@ -28,6 +28,7 @@ from scour.api.auth import COOKIE, session_user
 from scour.api import v1
 from scour.db.session import engine_for, sessions_for
 from scour.runs.service import RunService
+from scour.trace.events import Broker
 from scour.api.store import database, initialise, matches, now, password_digest, token_digest
 
 
@@ -47,7 +48,8 @@ async def lifespan(app):
     with closing(sqlite3.connect(folder / "checkpoints.sqlite3", check_same_thread=False)) as connection:
         saver = SqliteSaver(connection, serde=serializer())
         app.state.graph = build_graph(saver, DEPS)
-        app.state.runs = RunService(app.state.sessions, app.state.graph)
+        app.state.broker = Broker()
+        app.state.runs = RunService(app.state.sessions, app.state.graph, broker=app.state.broker)
         app.state.runs.recover()
         yield
         app.state.runs.shutdown()

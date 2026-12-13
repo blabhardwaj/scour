@@ -31,9 +31,9 @@ def config_for(run_id, recorder=None):
 
 
 class RunService:
-    def __init__(self, sessions, graph, workers=2, publish=None):
+    def __init__(self, sessions, graph, workers=2, broker=None):
         self.sessions = sessions
-        self.publish = publish
+        self.broker = broker
         self.graph = graph
         self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scour-run")
 
@@ -54,7 +54,18 @@ class RunService:
             run = session.get(Run, run_id)
             for key, value in values.items():
                 setattr(run, key, value)
-            return run
+        if "status" in values:
+            self.announce(run)
+        return run
+
+    def announce(self, run):
+        if self.broker:
+            self.broker.publish(run.id, {"type": "status", "status": run.status, "error_code": run.error_code,
+                                         "error_message": run.error_message})
+
+    def publish_step(self, run_id, record):
+        if self.broker:
+            self.broker.publish(run_id, {"type": "step", "step": record})
 
     def execute(self, run_id):
         try:
@@ -72,12 +83,12 @@ class RunService:
             self.fail(run_id, "internal", "The run stopped because of an internal error.")
 
     def recorder(self, run_id):
-        return TraceRecorder(self.sessions, run_id, self.publish)
+        return TraceRecorder(self.sessions, run_id, self.publish_step)
 
     def fail(self, run_id, code, message):
-        self.update(run_id, status="failed", finished=now(), error_code=code, error_message=message)
         self.recorder(run_id).step("run.finished", f"Run failed: {message}", status="error", reason=message,
                                    output={"status": "failed", "error_code": code})
+        self.update(run_id, status="failed", finished=now(), error_code=code, error_message=message)
 
     def advance(self, run_id, config, titles=None):
         state = self.graph.get_state(config)
@@ -93,14 +104,16 @@ class RunService:
                       "The request is still unclear after two rounds of questions. Edit it and run again.")
             return
         result = state.values["result"]
+        config["configurable"]["recorder"].step("run.finished", f"Run finished: {result.matched} ads in the brief",
+                                                output={"status": "done", "matched": result.matched})
         with self.sessions.begin() as session:
             run = session.get(Run, run_id)
             run.plan = result.plan.model_dump(mode="json")
             run.status, run.finished = "done", now()
+            finished = run
             session.merge(Brief(run_id=run_id, schema_version=0, brief=result.model_dump(mode="json"),
                                 markdown=markdown(result.brief, result.evidence) if result.brief else ""))
-        config["configurable"]["recorder"].step("run.finished", f"Run finished: {result.matched} ads in the brief",
-                                                output={"status": "done", "matched": result.matched})
+        self.announce(finished)
 
     def recover(self):
         with self.sessions.begin() as session:

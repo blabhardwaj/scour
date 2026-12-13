@@ -177,3 +177,61 @@ def test_run_ledger_and_funnel_are_served(tmp_path, monkeypatch):
         assert stages["found"] == everything["total"] and stages["unique"] == kept["total"]
         assert client.get(url, params={"source": "Google Jobs"}).json()["total"] > 0
         assert client.get(url, params={"q": "zzz-no-match"}).json()["total"] == 0
+
+
+def read_events(client, url, headers=None):
+    events, current = [], {}
+    with client.stream("GET", url, headers=headers or {}) as response:
+        assert response.headers["content-type"].startswith("text/event-stream")
+        for line in response.iter_lines():
+            if not line:
+                if current:
+                    events.append(current)
+                current = {}
+            elif line.startswith(":"):
+                continue
+            else:
+                key, _, value = line.partition(": ")
+                current[key] = value
+    return events
+
+
+def test_events_stream_live_and_replay_without_gaps_or_duplicates(tmp_path, monkeypatch):
+    import json
+    with offline_client(tmp_path, monkeypatch) as client:
+        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
+        url = f"/api/v1/runs/{run['id']}/events"
+        live = read_events(client, url)
+        steps = [event for event in live if event["event"] == "step"]
+        seqs = [int(event["id"]) for event in steps]
+        assert seqs == list(range(1, len(seqs) + 1)) and len(seqs) >= 14
+        assert live[-1]["event"] == "run.status" and json.loads(live[-1]["data"])["status"] == "done"
+        assert json.loads(steps[-1]["data"])["kind"] == "run.finished"
+        resumed = read_events(client, url, {"Last-Event-ID": "5"})
+        assert [int(event["id"]) for event in resumed if event["event"] == "step"] == seqs[5:]
+        assert resumed[-1]["event"] == "run.status"
+        client.post("/api/logout")
+        client.post("/api/register", json={"name": "B", "email": "b@example.test", "password": "offline password"})
+        assert client.get(url).status_code == 404
+
+
+def test_events_arrive_live_while_the_run_is_working(tmp_path, monkeypatch):
+    import json
+    from scour.fake import FakeBoardSource
+    original = FakeBoardSource.collect
+
+    def slow(self, query, place=None):
+        time.sleep(0.4)
+        return original(self, query, place)
+
+    monkeypatch.setattr(FakeBoardSource, "collect", slow)
+    with offline_client(tmp_path, monkeypatch) as client:
+        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
+        events = read_events(client, f"/api/v1/runs/{run['id']}/events")
+        seqs = [int(event["id"]) for event in events if event["event"] == "step"]
+        assert seqs == list(range(1, len(seqs) + 1))
+        assert json.loads(events[-1]["data"])["status"] == "done"
+        stored = client.get(f"/api/v1/runs/{run['id']}/steps").json()
+        assert [step["seq"] for step in stored] == seqs
