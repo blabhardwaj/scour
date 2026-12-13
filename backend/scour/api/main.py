@@ -1,8 +1,5 @@
 import os
-import re
-import secrets
 import sqlite3
-import time
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -24,16 +21,15 @@ from scour.sources import JobsError
 from scour.places import suggest
 from scour.analysis.brief import markdown
 from scour.fake import offline_deps
-from scour.api.auth import COOKIE, session_user
+from scour.api.auth import Login, Registration, login_account, logout_account, register_account, session_user
 from scour.api import v1
 from scour.db.session import engine_for, sessions_for
 from scour.runs.service import RunService
 from scour.trace.events import Broker
-from scour.api.store import database, initialise, matches, now, password_digest, token_digest
+from scour.api.store import database, initialise, now
 
 
 load_dotenv(ROOT / ".env")
-SESSION_SECONDS = 7 * 86400
 DEPS = offline_deps() if fake_mode() else Deps()
 
 
@@ -74,64 +70,19 @@ class Clarification(BaseModel):
     place_id: str | None = Field(default=None, max_length=12)
 
 
-class Login(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    email: str = Field(min_length=3, max_length=254)
-    password: str = Field(min_length=1, max_length=128)
-
-
-class Registration(Login):
-    name: str = Field(min_length=1, max_length=100)
-    password: str = Field(min_length=12, max_length=128)
-
-
-def sign_in(request, response, account, connection):
-    token = secrets.token_urlsafe(32)
-    old = request.cookies.get(COOKIE, "")
-    connection.execute("DELETE FROM sessions WHERE expires<=? OR digest=?",
-                       (time.time(), token_digest(old)))
-    connection.execute("INSERT INTO sessions VALUES (?, ?, ?)",
-                       (token_digest(token), account["id"], time.time() + SESSION_SECONDS))
-    response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True,
-                        samesite="strict", secure=os.getenv("SCOUR_SECURE_COOKIE") == "1")
-    return {key: account[key] for key in ("id", "name", "email")}
-
-
 @app.post("/api/register", status_code=201)
 def register(payload: Registration, request: HTTPRequest, response: Response):
-    email = payload.email.strip().casefold()
-    name = payload.name.strip()
-    if not name or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        raise HTTPException(422, "Enter your name and a valid email address.")
-    account = {"id": uuid4().hex, "name": name, "email": email}
-    salt = secrets.token_bytes(16)
-    digest = password_digest(payload.password, salt)
-    try:
-        with database(request.app.state.database) as connection:
-            connection.execute("INSERT INTO users (id, name, email, salt, password_hash) VALUES (?, ?, ?, ?, ?)",
-                               (account["id"], name, email, salt, digest))
-            return sign_in(request, response, account, connection)
-    except sqlite3.IntegrityError:
-        raise HTTPException(409, "An account already uses this email.") from None
+    return register_account(payload, request, response)
 
 
 @app.post("/api/login")
 def login(payload: Login, request: HTTPRequest, response: Response):
-    with database(request.app.state.database) as connection:
-        account = connection.execute("SELECT * FROM users WHERE email=?",
-                                     (payload.email.strip().casefold(),)).fetchone()
-        if not matches(payload.password, account):
-            raise HTTPException(401, "Email or password is incorrect.")
-        return sign_in(request, response, account, connection)
+    return login_account(payload, request, response)
 
 
 @app.post("/api/logout")
 def logout(request: HTTPRequest, response: Response):
-    with database(request.app.state.database) as connection:
-        connection.execute("DELETE FROM sessions WHERE digest=?",
-                           (token_digest(request.cookies.get(COOKIE, "")),))
-    response.delete_cookie(COOKIE)
-    return {"signed_out": True}
+    return logout_account(request, response)
 
 
 @app.get("/api/account")

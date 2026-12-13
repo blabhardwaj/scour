@@ -1,0 +1,125 @@
+from test_runs import offline_client, wait_for
+
+PASSWORD = "offline password"
+
+
+def register(client, email):
+    response = client.post("/api/v1/auth/register", json={"name": "A", "email": email, "password": PASSWORD})
+    assert response.status_code == 201
+    return response.json()
+
+
+def first_scout(client):
+    created = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()
+    return created["scout"], wait_for(client, created["run"]["id"])
+
+
+def paused_run(client):
+    created = client.post("/api/v1/scouts", json={"role": "Engineer", "location_label": "Bengaluru"}).json()
+    return wait_for(client, created["run"]["id"])
+
+
+def owned_requests(scout_id, run_id, other_id, pause_id):
+    return {
+        ("GET", "/api/v1/scouts/{scout_id}"): ("GET", f"/api/v1/scouts/{scout_id}", None),
+        ("PATCH", "/api/v1/scouts/{scout_id}"): ("PATCH", f"/api/v1/scouts/{scout_id}", {"archived": True}),
+        ("POST", "/api/v1/scouts/{scout_id}/runs"): ("POST", f"/api/v1/scouts/{scout_id}/runs", None),
+        ("GET", "/api/v1/scouts/{scout_id}/runs"): ("GET", f"/api/v1/scouts/{scout_id}/runs", None),
+        ("GET", "/api/v1/runs/{run_id}"): ("GET", f"/api/v1/runs/{run_id}", None),
+        ("GET", "/api/v1/runs/{run_id}/steps"): ("GET", f"/api/v1/runs/{run_id}/steps", None),
+        ("GET", "/api/v1/runs/{run_id}/postings"): ("GET", f"/api/v1/runs/{run_id}/postings", None),
+        ("GET", "/api/v1/runs/{run_id}/events"): ("GET", f"/api/v1/runs/{run_id}/events", None),
+        ("GET", "/api/v1/runs/{run_id}/brief.json"): ("GET", f"/api/v1/runs/{run_id}/brief.json", None),
+        ("GET", "/api/v1/runs/{run_id}/brief.md"): ("GET", f"/api/v1/runs/{run_id}/brief.md", None),
+        ("GET", "/api/v1/runs/compare"): ("GET", f"/api/v1/runs/compare?a={run_id}&b={other_id}", None),
+        ("POST", "/api/v1/runs/{run_id}/answers"): ("POST", f"/api/v1/runs/{other_id}/answers",
+                                                    {"pause_id": pause_id, "answers": {"role": "Analyst"}}),
+        ("POST", "/api/v1/runs/{run_id}/cancel"): ("POST", f"/api/v1/runs/{other_id}/cancel", None),
+    }
+
+
+OPEN = {("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/logout")}
+LISTS = {("GET", "/api/v1/scouts"), ("POST", "/api/v1/scouts"), ("GET", "/api/v1/inbox"),
+         ("GET", "/api/v1/health/sources"), ("GET", "/api/v1/me"), ("PATCH", "/api/v1/me")}
+
+
+def v1_routes(client):
+    schema = client.get("/openapi.json").json()
+    return {(method.upper(), path) for path, item in schema["paths"].items() if path.startswith("/api/v1")
+            for method in item}
+
+
+def test_openapi_lists_every_v1_route_and_each_one_checks_ownership(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        register(client, "a@example.test")
+        scout, run = first_scout(client)
+        paused = paused_run(client)
+        client.post("/api/v1/auth/logout")
+        routes = v1_routes(client)
+        owned = owned_requests(scout["id"], run["id"], paused["id"], paused["pause"]["id"])
+        assert routes == set(owned) | OPEN | LISTS
+        for method, path, body in owned.values():
+            assert client.request(method, path, json=body).status_code == 401, path
+        for method, path in LISTS:
+            assert client.request(method, path, json={"require_plan_approval": True}).status_code == 401, path
+        register(client, "b@example.test")
+        for method, path, body in owned.values():
+            response = client.request(method, path, json=body)
+            assert response.status_code == 404, (path, response.status_code)
+        assert client.get("/api/v1/scouts").json() == []
+        assert client.get("/api/v1/inbox").json() == []
+        assert client.get("/api/v1/health/sources").json()["failed_runs"] == []
+        client.post("/api/v1/auth/logout")
+        assert client.post("/api/v1/auth/login", json={"email": "a@example.test", "password": PASSWORD}).status_code == 200
+        assert client.get(f"/api/v1/scouts/{scout['id']}").json()["archived"] is False
+        assert client.get(f"/api/v1/runs/{paused['id']}").json()["status"] == "needs_input"
+
+
+def test_scouts_list_detail_and_edit(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        register(client, "a@example.test")
+        scout, run = first_scout(client)
+        paused = paused_run(client)
+        listed = client.get("/api/v1/scouts").json()
+        assert [item["role"] for item in listed] == ["Engineer", "Data analyst"]
+        summary = listed[1]["latest_run"]
+        brief = run["brief"]["brief"]
+        assert summary["id"] == run["id"] and summary["status"] == "done" and summary["needs_input"] is False
+        assert summary["ads"] == brief["matched_postings"] and summary["outlook"] == brief["hiring_outlook"]
+        assert summary["pay_band"] == brief["pay_band"] and summary["last_run"] == run["finished"]
+        assert listed[0]["latest_run"]["needs_input"] is True
+        assert [item["role"] for item in client.get("/api/v1/scouts?status=needs_input").json()] == ["Engineer"]
+        assert [item["role"] for item in client.get("/api/v1/scouts?q=analyst").json()] == ["Data analyst"]
+        assert client.get("/api/v1/scouts?status=maybe").status_code == 422
+        detail = client.get(f"/api/v1/scouts/{scout['id']}").json()
+        assert [item["id"] for item in detail["runs"]] == [run["id"]] and detail["runs"][0]["summary"]["ads"]
+        edited = client.patch(f"/api/v1/scouts/{scout['id']}", json={"location_label": "Pune", "work_mode": "remote"})
+        assert edited.json()["location_label"] == "Pune" and edited.json()["place_id"] is None
+        assert client.patch(f"/api/v1/scouts/{scout['id']}", json={"role": None}).status_code == 422
+        assert client.patch(f"/api/v1/scouts/{scout['id']}", json={"archived": True}).json()["archived"] is True
+        assert [item["role"] for item in client.get("/api/v1/scouts").json()] == ["Engineer"]
+        assert [item["role"] for item in client.get("/api/v1/scouts?status=archived").json()] == ["Data analyst"]
+        assert client.post(f"/api/v1/scouts/{scout['id']}/runs").status_code == 409
+        inbox = client.get("/api/v1/inbox").json()
+        assert [item["run"]["id"] for item in inbox] == [paused["id"]] and inbox[0]["pause"]["kind"] == "clarify"
+
+
+def test_brief_exports_compare_and_health(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        register(client, "a@example.test")
+        scout, run = first_scout(client)
+        again = wait_for(client, client.post(f"/api/v1/scouts/{scout['id']}/runs").json()["id"])
+        exported = client.get(f"/api/v1/runs/{run['id']}/brief.json").json()
+        assert exported["run_id"] == run["id"] and exported["schema_version"] == 0
+        assert exported["brief"] == run["brief"]["brief"] and exported["claims"] == {}
+        text = client.get(f"/api/v1/runs/{run['id']}/brief.md")
+        assert text.headers["content-type"].startswith("text/markdown") and "Data analyst" in text.text
+        assert "attachment" in text.headers["content-disposition"]
+        paused = paused_run(client)
+        assert client.get(f"/api/v1/runs/{paused['id']}/brief.json").status_code == 404
+        compared = client.get(f"/api/v1/runs/compare?a={run['id']}&b={again['id']}").json()
+        assert compared["a"]["run"]["id"] == run["id"] and compared["b"]["summary"]["status"] == "done"
+        assert compared["rows"] == []
+        health = client.get("/api/v1/health/sources").json()
+        assert health["serpapi_searches_this_month"] > 0 and health["groq_tokens_today"] > 0
+        assert health["failed_runs"] == [] and isinstance(health["sources"], list)

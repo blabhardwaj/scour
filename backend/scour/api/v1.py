@@ -2,15 +2,18 @@ import asyncio
 import json
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request as HTTPRequest
-from fastapi.responses import StreamingResponse
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request as HTTPRequest, Response
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from scour.agent.intake import Request
-from scour.api.auth import session_user
-from scour.db.models import Brief, Posting, Run, Scout, Step, User
+from scour.api.auth import Login, Registration, login_account, logout_account, register_account, session_user
+from scour.db.models import RUN_STATUSES, Brief, Claim, Posting, Run, Scout, SourceStatus, Step, Usage, User
 from scour.runs.service import now
+from scour.trace.recorder import web_searches_this_month
 
 router = APIRouter(prefix="/api/v1")
 
@@ -58,6 +61,92 @@ def owned_run(session, run_id, user):
     return run
 
 
+@router.post("/auth/register", status_code=201)
+def register(payload: Registration, request: HTTPRequest, response: Response):
+    return register_account(payload, request, response)
+
+
+@router.post("/auth/login")
+def login(payload: Login, request: HTTPRequest, response: Response):
+    return login_account(payload, request, response)
+
+
+@router.post("/auth/logout")
+def logout(request: HTTPRequest, response: Response):
+    return logout_account(request, response)
+
+
+class ScoutPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: str | None = Field(default=None, min_length=1, max_length=120)
+    location_label: str | None = Field(default=None, min_length=1, max_length=120)
+    place_id: str | None = Field(default=None, max_length=12)
+    seniority: Request.model_fields["seniority"].annotation = None
+    work_mode: Request.model_fields["work_mode"].annotation = None
+    currency: Request.model_fields["currency"].annotation = None
+    archived: bool | None = None
+
+
+def latest_runs(session, scout_ids):
+    newest = (select(Run.scout_id, func.max(Run.number).label("number"))
+              .where(Run.scout_id.in_(scout_ids)).group_by(Run.scout_id).subquery())
+    rows = session.execute(select(Run, Brief).join(newest, (Run.scout_id == newest.c.scout_id)
+                                                   & (Run.number == newest.c.number))
+                           .outerjoin(Brief, Brief.run_id == Run.id)).all()
+    return {run.scout_id: run_summary(run, brief) for run, brief in rows}
+
+
+def run_summary(run, brief):
+    found = ((brief.brief if brief else None) or {}).get("brief") or {}
+    return {"id": run.id, "number": run.number, "status": run.status, "needs_input": run.status == "needs_input",
+            "outlook": found.get("hiring_outlook"), "outlook_confidence": found.get("outlook_confidence"),
+            "ads": found.get("matched_postings"), "pay_band": found.get("pay_band"),
+            "last_run": run.finished or run.started or run.created}
+
+
+@router.get("/scouts")
+def list_scouts(request: HTTPRequest, status: str | None = None, q: str | None = None, user=Depends(session_user)):
+    if status and status not in RUN_STATUSES + ("archived",):
+        raise HTTPException(422, "Unknown status.")
+    with request.app.state.sessions() as session:
+        query = select(Scout).where(Scout.owner == user["id"], Scout.archived.is_(status == "archived"))
+        if q:
+            pattern = f"%{q[:80]}%"
+            query = query.where(Scout.role.ilike(pattern) | Scout.location_label.ilike(pattern))
+        scouts = session.scalars(query.order_by(Scout.updated.desc())).all()
+        latest = latest_runs(session, [scout.id for scout in scouts])
+    items = [{**scout_out(scout), "latest_run": latest.get(scout.id)} for scout in scouts]
+    if status and status != "archived":
+        items = [item for item in items if (item["latest_run"] or {}).get("status") == status]
+    return items
+
+
+@router.get("/scouts/{scout_id}")
+def get_scout(scout_id: str, request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        scout = owned_scout(session, scout_id, user)
+        rows = session.execute(select(Run, Brief).outerjoin(Brief, Brief.run_id == Run.id)
+                               .where(Run.scout_id == scout_id).order_by(Run.number.desc())).all()
+        return {**scout_out(scout), "runs": [{**run_out(run), "summary": run_summary(run, brief)}
+                                             for run, brief in rows]}
+
+
+@router.patch("/scouts/{scout_id}")
+def patch_scout(scout_id: str, payload: ScoutPatch, request: HTTPRequest, user=Depends(session_user)):
+    changes = payload.model_dump(exclude_unset=True)
+    for key in ("role", "location_label", "archived"):
+        if key in changes and changes[key] is None:
+            raise HTTPException(422, f"{key} cannot be empty.")
+    with request.app.state.sessions.begin() as session:
+        scout = owned_scout(session, scout_id, user)
+        if "location_label" in changes and "place_id" not in changes:
+            changes["place_id"] = None
+        for key, value in changes.items():
+            setattr(scout, key, value)
+        scout.updated = now()
+        return scout_out(scout)
+
+
 @router.post("/scouts", status_code=201)
 def create_scout(payload: ScoutIn, request: HTTPRequest, user=Depends(session_user)):
     stamp = now()
@@ -78,6 +167,28 @@ def create_run(scout_id: str, request: HTTPRequest, payload: RunIn | None = None
     return run_out(request.app.state.runs.create(scout_id, titles=payload.titles if payload else None))
 
 
+def claims_of(session, run_id):
+    rows = session.scalars(select(Claim).where(Claim.run_id == run_id).order_by(Claim.key)).all()
+    return {row.key: {key: getattr(row, key) for key in ("label", "value", "unit", "numerator", "denominator",
+                                                         "formula", "confidence", "confidence_reason", "caveats")}
+            for row in rows}
+
+
+@router.get("/runs/compare")
+def compare_runs(a: str, b: str, request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        runs = [owned_run(session, run_id, user) for run_id in (a, b)]
+        sides = []
+        for run in runs:
+            scout = session.get(Scout, run.scout_id)
+            sides.append({"run": run_out(run), "scout": scout_out(scout),
+                          "summary": run_summary(run, session.get(Brief, run.id)),
+                          "claims": claims_of(session, run.id)})
+    keys = sorted(set(sides[0]["claims"]) | set(sides[1]["claims"]))
+    return {"a": sides[0], "b": sides[1],
+            "rows": [{"key": key, "a": sides[0]["claims"].get(key), "b": sides[1]["claims"].get(key)} for key in keys]}
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
     with request.app.state.sessions() as session:
@@ -87,6 +198,7 @@ def get_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
                                  .order_by(Step.seq.desc()).limit(1))
         pause = request.app.state.runs.pause(run) if run.status == "needs_input" else None
         return {**run_out(run), "brief": brief.brief if brief else None, "pause": pause,
+                "claims": claims_of(session, run_id),
                 "funnel": (applied.output or {}).get("funnel") if applied else None}
 
 
@@ -265,3 +377,57 @@ def cancel_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
             raise HTTPException(409, "This run has already ended.")
     request.app.state.runs.cancel(run_id)
     return {"id": run_id, "status": "cancelling"}
+
+
+def owned_brief(session, run_id, user):
+    owned_run(session, run_id, user)
+    brief = session.get(Brief, run_id)
+    if brief is None:
+        raise HTTPException(404, "This run has no brief yet.")
+    return brief
+
+
+@router.get("/runs/{run_id}/brief.json")
+def brief_json(run_id: str, request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        brief = owned_brief(session, run_id, user)
+        return {"schema_version": brief.schema_version, "run_id": run_id, **brief.brief,
+                "claims": claims_of(session, run_id)}
+
+
+@router.get("/runs/{run_id}/brief.md", response_class=PlainTextResponse)
+def brief_markdown(run_id: str, request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        brief = owned_brief(session, run_id, user)
+        return PlainTextResponse(brief.markdown, media_type="text/markdown; charset=utf-8",
+                                 headers={"Content-Disposition": f'attachment; filename="scour-{run_id}.md"'})
+
+
+@router.get("/inbox")
+def inbox(request: HTTPRequest, user=Depends(session_user)):
+    runs = request.app.state.runs
+    with request.app.state.sessions() as session:
+        rows = session.execute(select(Run, Scout).join(Scout, Scout.id == Run.scout_id)
+                               .where(Scout.owner == user["id"], Run.status == "needs_input")
+                               .order_by(Run.created)).all()
+        return [{"run": run_out(run), "scout": scout_out(scout), "pause": runs.pause(run)} for run, scout in rows]
+
+
+@router.get("/health/sources")
+def health_sources(request: HTTPRequest, user=Depends(session_user)):
+    sessions = request.app.state.sessions
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    with sessions() as session:
+        sources = session.scalars(select(SourceStatus).order_by(SourceStatus.source, SourceStatus.board)).all()
+        tokens = session.scalar(select(func.coalesce(func.sum(Usage.units), 0))
+                                .where(Usage.provider == "groq", Usage.day == today))
+        failed = session.execute(select(Run, Scout).join(Scout, Scout.id == Run.scout_id)
+                                 .where(Scout.owner == user["id"], Run.status == "failed", Run.created >= week_ago)
+                                 .order_by(Run.created.desc())).all()
+        return {"sources": [{key: getattr(row, key) for key in ("source", "board", "last_ok", "last_error",
+                                                                "last_checked")} for row in sources],
+                "serpapi_searches_this_month": web_searches_this_month(sessions),
+                "groq_tokens_today": tokens,
+                "failed_runs": [{**run_out(run), "role": scout.role, "location_label": scout.location_label}
+                                for run, scout in failed]}
