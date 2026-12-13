@@ -114,6 +114,11 @@ def test_brief_exports_compare_and_health(tmp_path, monkeypatch):
         register(client, "a@example.test")
         scout, run = first_scout(client)
         again = wait_for(client, client.post(f"/api/v1/scouts/{scout['id']}/runs").json()["id"])
+        assert run["changes"] is None
+        changed = again["changes"]
+        assert changed["previous_run_id"] == run["id"] and changed["previous_number"] == 1
+        assert changed["ads_before"] == run["brief"]["brief"]["matched_postings"] == changed["ads_after"]
+        assert changed["skills_kept"] and changed["skills_added"] == []
         exported = client.get(f"/api/v1/runs/{run['id']}/brief.json").json()
         assert exported["run_id"] == run["id"] and exported["schema_version"] == 1
         assert exported["brief"] == run["brief"]["brief"] and exported["claims"]["demand.ads"]["value"] == exported["brief"]["matched_postings"]

@@ -5,6 +5,7 @@ import type { Schemas } from "@/api/client";
 import { ConfidenceSignal } from "@/components/ConfidenceSignal";
 import { ClaimDrawer } from "@/components/run/ClaimDrawer";
 import { SieveBars } from "@/components/run/Live";
+import { SinceLast } from "@/components/run/SinceLast";
 import { cn } from "@/lib/cn";
 import { payBand, payRange, relativeTime } from "@/lib/format";
 import { SECONDARY } from "@/lib/ui";
@@ -148,9 +149,9 @@ function Summary({ text, claims, onSelect }: { text: string; claims: Record<stri
   );
 }
 
-export function Answers({ scoutId, run, selected, drawer, onSelect, onOpen, onClose, onTrace }:
+export function Answers({ scoutId, run, selected, drawer, onSelect, onOpen, onClose, onTrace, onPickRun }:
   { scoutId: string; run: RunDetail; selected: string | null; drawer: boolean; onSelect: (key: string) => void;
-    onOpen: (key: string) => void; onClose: () => void; onTrace: () => void }) {
+    onOpen: (key: string) => void; onClose: () => void; onTrace: () => void; onPickRun: (runId: string) => void }) {
   const kept = usePostings(run.id, { fate: "kept", limit: 200 }).data?.items ?? [];
   const again = useRunAgainWith(scoutId);
   const brief = (run.brief?.brief ?? null) as Brief | null;
@@ -161,6 +162,7 @@ export function Answers({ scoutId, run, selected, drawer, onSelect, onOpen, onCl
   return (
     <div className="flex flex-col gap-6">
       <Summary text={brief.summary} claims={claims} onSelect={onOpen} />
+      {run.changes && <SinceLast changes={run.changes} onPickRun={onPickRun} />}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_420px]">
         <section aria-labelledby="answers" className="min-w-0">
           <h2 id="answers" className="section-label mb-1 px-3">Answers · each links to its evidence</h2>

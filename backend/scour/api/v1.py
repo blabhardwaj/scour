@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from scour.agent.graph import WEB_MONTHLY_STOP
 from scour.agent.intake import Request
 from scour.places import suggest
+from scour.analysis.changes import Changes, changes
 from scour.analysis.suggestions import SuggestionKey
 from scour.api.auth import Login, Registration, login_account, logout_account, register_account, session_user
 from scour.db.models import RUN_STATUSES, Brief, Claim, Posting, Run, Scout, SourceStatus, Step, Usage, User
@@ -192,6 +193,7 @@ class RunDetail(RunOut):
     claims: dict[str, ClaimOut]
     suggestions: list[SuggestionOut]
     funnel: list[FunnelStage] | None
+    changes: Changes | None
 
 
 class ScoutCreated(BaseModel):
@@ -475,6 +477,17 @@ def compare_runs(a: str, b: str, request: HTTPRequest, user=Depends(session_user
             "rows": [{"key": key, "a": sides[0]["claims"].get(key), "b": sides[1]["claims"].get(key)} for key in keys]}
 
 
+def changes_since_last(session, run, brief):
+    current = ((brief.brief if brief else None) or {}).get("brief")
+    if not current:
+        return None
+    rows = session.execute(select(Run, Brief).join(Brief, Brief.run_id == Run.id)
+                           .where(Run.scout_id == run.scout_id, Run.number < run.number)
+                           .order_by(Run.number.desc())).all()
+    previous = next(((old, (found.brief or {}).get("brief")) for old, found in rows if (found.brief or {}).get("brief")), None)
+    return changes(previous[0].id, previous[0].number, previous[1], current) if previous else None
+
+
 @router.get("/runs/{run_id}", response_model=RunDetail)
 def get_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
     with request.app.state.sessions() as session:
@@ -486,7 +499,8 @@ def get_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
         return {**run_out(run), "brief": brief.brief if brief else None, "pause": pause,
                 "claims": claims_of(session, run_id),
                 "suggestions": ((brief.brief if brief else None) or {}).get("suggestions", []),
-                "funnel": (applied.output or {}).get("funnel") if applied else None}
+                "funnel": (applied.output or {}).get("funnel") if applied else None,
+                "changes": changes_since_last(session, run, brief)}
 
 
 @router.get("/runs", response_model=list[RunListItem])

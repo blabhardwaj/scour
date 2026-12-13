@@ -365,6 +365,32 @@ export interface components {
             /** Titles */
             titles?: string[] | null;
         };
+        /** Changes */
+        Changes: {
+            /** Previous Run Id */
+            previous_run_id: string;
+            /** Previous Number */
+            previous_number: number;
+            /** Ads Before */
+            ads_before: number;
+            /** Ads After */
+            ads_after: number;
+            pay: components["schemas"]["PayChange"] | null;
+            /** Pay Note */
+            pay_note: string | null;
+            /** Outlook Before */
+            outlook_before: string | null;
+            /** Outlook After */
+            outlook_after: string | null;
+            /** Skills Added */
+            skills_added: string[];
+            /** Skills Dropped */
+            skills_dropped: string[];
+            /** Skills Kept */
+            skills_kept: string[];
+            /** Notes */
+            notes: string[];
+        };
         /** ClaimOut */
         ClaimOut: {
             /** Label */
@@ -512,6 +538,25 @@ export interface components {
             /** Evidence */
             evidence: number[];
         };
+        /** PayChange */
+        PayChange: {
+            /** Currency */
+            currency: string;
+            /** Interval */
+            interval: string;
+            /** Median Before */
+            median_before: number;
+            /** Median After */
+            median_after: number;
+            /** Lower Before */
+            lower_before: number;
+            /** Lower After */
+            lower_after: number;
+            /** Upper Before */
+            upper_before: number;
+            /** Upper After */
+            upper_after: number;
+        };
         /** PlaceOut */
         PlaceOut: {
             /** Id */
@@ -619,6 +664,7 @@ export interface components {
             suggestions: components["schemas"]["SuggestionOut"][];
             /** Funnel */
             funnel: components["schemas"]["FunnelStage"][] | null;
+            changes: components["schemas"]["Changes"] | null;
         };
         /** RunIn */
         RunIn: {

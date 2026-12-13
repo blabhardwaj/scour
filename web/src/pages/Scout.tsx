@@ -125,7 +125,8 @@ export function Scout() {
                                                      onSelect={(key) => set({ claim: key, lens: null })}
                                                      onOpen={(key) => set({ claim: key, lens: "1" })}
                                                      onClose={() => set({ lens: null })}
-                                                     onTrace={() => set({ tab: "trace", lens: null })} />
+                                                     onTrace={() => set({ tab: "trace", lens: null })}
+                                                     onPickRun={(runId) => set({ run: runId, claim: null, lens: null })} />
               : <p className="text-muted">Loading…</p>)}
             {tab === "evidence" && <Evidence runId={chosen.id} />}
             {tab === "history" && <History scout={scout.data} selected={chosen.id}
