@@ -1,3 +1,4 @@
+from pathlib import Path
 import time
 from types import SimpleNamespace
 
@@ -359,3 +360,12 @@ def test_the_scheduler_ticks_in_the_background(tmp_path, monkeypatch):
             time.sleep(0.05)
         runs = client.get("/api/v1/runs").json()
         assert len(runs) == 1 and runs[0]["trigger"] == "schedule"
+
+
+def test_app_starts_with_the_example_env_left_blank(tmp_path, monkeypatch):
+    example = Path(__file__).resolve().parents[2] / ".env.example"
+    for line in example.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            monkeypatch.setenv(line.split("=", 1)[0], "")
+    with offline_client(tmp_path, monkeypatch) as client:
+        assert client.get("/api/v1/me").status_code == 401

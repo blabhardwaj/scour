@@ -25,7 +25,7 @@ DEPS = offline_deps() if fake_mode() else Deps()
 
 @asynccontextmanager
 async def lifespan(app):
-    folder = Path(os.getenv("SCOUR_DATA_DIR", ROOT / ".local"))
+    folder = Path(os.getenv("SCOUR_DATA_DIR") or ROOT / ".local")
     app.state.database = folder / "workspace.sqlite3"
     upgrade(app.state.database)
     engine = engine_for(app.state.database)
@@ -38,7 +38,7 @@ async def lifespan(app):
         app.state.runs = RunService(app.state.sessions, app.state.graph, broker=app.state.broker,
                                     webhooks=app.state.webhooks)
         app.state.runs.recover()
-        if (seconds := float(os.getenv("SCOUR_SCHEDULE_SECONDS", "600"))) > 0:
+        if (seconds := float(os.getenv("SCOUR_SCHEDULE_SECONDS") or "600")) > 0:
             app.state.runs.start_scheduler(seconds)
         yield
         app.state.runs.shutdown()

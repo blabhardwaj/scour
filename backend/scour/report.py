@@ -14,7 +14,7 @@ def send(target, log, source):
     url, token = target
     try:
         httpx.post(f"{url}/api/hooks/generic", headers={"x-keepsake-token": token}, timeout=10, json={
-            "log": log[:20000], "environment": os.getenv("SCOUR_ENVIRONMENT", "development"),
+            "log": log[:20000], "environment": os.getenv("SCOUR_ENVIRONMENT") or "development",
             "source": source, "reportedBy": "scour"})
     except httpx.HTTPError:
         pass
