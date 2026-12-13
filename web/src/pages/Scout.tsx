@@ -8,6 +8,7 @@ import { Answers } from "@/components/run/Answers";
 import { Evidence } from "@/components/run/Evidence";
 import { History } from "@/components/run/History";
 import { Console, RunStats, seconds, useNow } from "@/components/run/Live";
+import { Trace } from "@/components/run/Trace";
 import { cn } from "@/lib/cn";
 import { relativeTime } from "@/lib/format";
 import { BUTTON, SECONDARY } from "@/lib/ui";
@@ -130,10 +131,10 @@ export function Scout() {
             {tab === "history" && <History scout={scout.data} selected={chosen.id}
                                            onSelect={(runId) => set({ run: runId, tab: null, claim: null })} />}
             {tab === "trace" && (
-              <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-                <Console steps={events.steps} live={false} />
-                <RunStats steps={events.steps} elapsed={elapsed} />
-              </div>
+              <>
+                <p className="m-0 mb-3"><Link to={`/runs/${chosen.id}`}>Open the trace on its own page</Link></p>
+                <Trace runId={chosen.id} steps={events.steps} funnel={funnel ?? null} />
+              </>
             )}
           </div>
         </>

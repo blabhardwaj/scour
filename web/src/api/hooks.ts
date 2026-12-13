@@ -89,7 +89,7 @@ export type RunDetail = Schemas["RunDetail"];
 export type Step = Schemas["StepOut"];
 
 export function useScout(id: string) {
-  return useQuery({ queryKey: ["scout", id], queryFn: () => api<ScoutDetail>(`/api/v1/scouts/${id}`) });
+  return useQuery({ queryKey: ["scout", id], queryFn: () => api<ScoutDetail>(`/api/v1/scouts/${id}`), enabled: Boolean(id) });
 }
 
 export function useRun(id: string | undefined) {
