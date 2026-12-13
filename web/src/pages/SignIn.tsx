@@ -25,18 +25,18 @@ export function SignIn() {
   const field = "h-9 w-full rounded-lg border border-line px-3 outline-none focus:border-navy";
   return (
     <main className="grid min-h-full place-items-center bg-white px-4">
-      <form onSubmit={onSubmit} className="w-full max-w-[360px] space-y-4">
+      <form onSubmit={onSubmit} className="flex w-full max-w-[360px] flex-col gap-4">
         <div className="flex items-center gap-2 text-lg font-semibold"><Logo /> scour.</div>
         <h1 className="m-0 text-2xl font-semibold">{mode === "login" ? "Sign in" : "Create an account"}</h1>
         {mode === "register" && (
-          <label className="block space-y-1"><span className="text-muted">Name</span>
+          <label className="flex flex-col gap-1"><span className="text-muted">Name</span>
             <input className={field} required autoComplete="name" value={form.name}
                    onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
         )}
-        <label className="block space-y-1"><span className="text-muted">Email</span>
+        <label className="flex flex-col gap-1"><span className="text-muted">Email</span>
           <input className={field} type="email" required autoComplete="email" value={form.email}
                  onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
-        <label className="block space-y-1"><span className="text-muted">Password</span>
+        <label className="flex flex-col gap-1"><span className="text-muted">Password</span>
           <input className={field} type="password" required minLength={mode === "register" ? 12 : 1}
                  autoComplete={mode === "login" ? "current-password" : "new-password"} value={form.password}
                  onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>

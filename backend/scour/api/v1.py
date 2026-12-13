@@ -40,6 +40,23 @@ class RunIn(BaseModel):
     from_suggestion: SuggestionKey | None = None
 
 
+class MeOut(BaseModel):
+    id: str
+    name: str
+    email: str
+    require_plan_approval: bool
+
+
+class SignedIn(BaseModel):
+    id: str
+    name: str
+    email: str
+
+
+class SignedOut(BaseModel):
+    signed_out: bool
+
+
 def run_out(run):
     return {"id": run.id, "scout_id": run.scout_id, "number": run.number, "status": run.status,
             "trigger": run.trigger, "plan": run.plan, "created": run.created, "started": run.started,
@@ -67,17 +84,17 @@ def owned_run(session, run_id, user):
     return run
 
 
-@router.post("/auth/register", status_code=201)
+@router.post("/auth/register", status_code=201, response_model=SignedIn)
 def register(payload: Registration, request: HTTPRequest, response: Response):
     return register_account(payload, request, response)
 
 
-@router.post("/auth/login")
+@router.post("/auth/login", response_model=SignedIn)
 def login(payload: Login, request: HTTPRequest, response: Response):
     return login_account(payload, request, response)
 
 
-@router.post("/auth/logout")
+@router.post("/auth/logout", response_model=SignedOut)
 def logout(request: HTTPRequest, response: Response):
     return logout_account(request, response)
 
@@ -343,13 +360,13 @@ def me_out(user):
             "require_plan_approval": user.require_plan_approval}
 
 
-@router.get("/me")
+@router.get("/me", response_model=MeOut)
 def get_me(request: HTTPRequest, user=Depends(session_user)):
     with request.app.state.sessions() as session:
         return me_out(session.get(User, user["id"]))
 
 
-@router.patch("/me")
+@router.patch("/me", response_model=MeOut)
 def patch_me(payload: MeIn, request: HTTPRequest, user=Depends(session_user)):
     with request.app.state.sessions.begin() as session:
         account = session.get(User, user["id"])
