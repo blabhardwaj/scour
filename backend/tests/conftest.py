@@ -37,6 +37,8 @@ class FakeModel:
         class Runner:
             def invoke(self, messages):
                 model.prompts.append((schema.__name__, messages))
+                if schema.__name__ == "RoundCalls" and "RoundCalls" not in model.structured:
+                    return model.round_calls(schema, messages, config)
                 answer = model.structured.get(schema.__name__)
                 if isinstance(answer, list):
                     answer = answer.pop(0) if answer else None
@@ -53,21 +55,16 @@ class FakeModel:
 
         return Runner()
 
-    def bind_tools(self, tools, tool_choice=None):
-        assert tool_choice == "required"
-        self.bound.append([tool.name for tool in tools])
-        model = self
-
-        class Runner:
-            def invoke(self, messages):
-                model.prompts.append(("tools", messages))
-                calls = model.tool_rounds.pop(0) if model.tool_rounds else []
-                if isinstance(calls, Exception):
-                    raise calls
-                return SimpleNamespace(tool_calls=[{"name": name, "args": args} for name, args in calls],
-                                       usage_metadata=USAGE)
-
-        return Runner()
+    def round_calls(self, schema, messages, config):
+        self.bound.append(json.loads(messages[-1][1])["tools_available"])
+        calls = self.tool_rounds.pop(0) if self.tool_rounds else []
+        if isinstance(calls, Exception):
+            raise calls
+        parsed = schema(calls=[{"tool": name, "title": args.get("title", ""), "max_age_days": args.get("max_age_days", 30),
+                                "page": args.get("page", 1)} for name, args in calls])
+        if config.get("include_raw"):
+            return {"raw": SimpleNamespace(usage_metadata=USAGE), "parsed": parsed, "parsing_error": None}
+        return parsed
 
 
 def posting(index, title="Data analyst", company=None, days=1, snippet="Python and SQL reporting.", pay=None,

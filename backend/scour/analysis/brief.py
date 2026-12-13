@@ -120,6 +120,7 @@ class MarketBrief(BaseModel):
     claims: list[Claim] = Field(default_factory=list)
     claim_keys: dict[str, str] = Field(default_factory=dict)
     cited: list[str] = Field(default_factory=list)
+    fallback_reason: str | None = None
 
 
 def confidence(count, denominator, *, partial=False, capped=False) -> Confidence:
@@ -255,16 +256,22 @@ def cited_numbers(claims, keys):
     return allowed_numbers(numbers) | {7.0}
 
 
-def grounded(text, claims):
+def ungrounded(text, claims):
     keys = CITATION.findall(text)
-    if any(key not in claims for key in keys):
-        return False
-    return numbers_in(plain_text(text)) <= cited_numbers(claims, keys)
+    if unknown := [key for key in keys if key not in claims]:
+        return "unknown claim key " + ", ".join(sorted(set(unknown)))[:120]
+    if loose := numbers_in(plain_text(text)) - cited_numbers(claims, keys):
+        return "numbers not in the cited claims: " + ", ".join(f"{n:g}" for n in sorted(loose))[:120]
+    return None
+
+
+def grounded(text, claims):
+    return ungrounded(text, claims) is None
 
 
 def write_text(model, facts_json, template, claims, meter=None):
     if model is None:
-        return template, "template"
+        return template, "template", "no model"
     try:
         text = structured(model, BriefText, meter=meter, messages=[
             ("system", "You write the summary of a hiring market brief for a customer success manager. "
@@ -275,17 +282,18 @@ def write_text(model, facts_json, template, claims, meter=None):
              "the given outlook, citing [[outlook]] and any claim whose number it uses. Do not change the outlook."),
             ("human", facts_json),
         ])
-    except (APIConnectionError, APIStatusError, ValueError, TypeError):
-        return template, "template"
+    except (APIConnectionError, APIStatusError, ValueError, TypeError) as error:
+        return template, "template", f"model call failed: {type(error).__name__}"
     if not isinstance(text, BriefText):
-        return template, "template"
+        return template, "template", "answer did not match the schema"
     summary = plain_text(text.summary)
     sentences = len(re.findall(r"[.!?](\s|$)", summary.strip()))
     if not 1 < sentences <= 3 or len(summary) > 700 or len(plain_text(text.outlook_reason)) > 300:
-        return template, "template"
-    if not (grounded(text.summary, claims) and grounded(text.outlook_reason, claims)):
-        return template, "template"
-    return text, "model"
+        return template, "template", f"summary had {sentences} sentences or was too long"
+    for part in (text.summary, text.outlook_reason):
+        if problem := ungrounded(part, claims):
+            return template, "template", problem
+    return text, "model", None
 
 
 def describe_band(band):
@@ -515,7 +523,8 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
         f"{recent.count} of them in the last week [[demand.recent_7d]]. "
         + (f"Pay disclosed in {pay_count} ads [[pay.disclosed_share]] gives a band of {describe_band(band)} "
            "[[pay.band]]. " if band else
-           f"Only {pay_count} of {count} ads ({rate}%) disclosed pay [[pay.disclosed_share]], too few for a band. ")
+           (f"Only {pay_count} of {count} ads ({rate}%) disclosed pay [[pay.disclosed_share]], too few for a band. "
+            if pay_count else f"None of the {count} ads disclosed pay [[pay.disclosed_share]]. "))
         + (f"The most requested skills were {skill_text}." if skills else "Skill evidence was too thin to rank.")
         if count else
         f"No matching {facts.role} ads were found in {facts.location} in the searched sources [[demand.ads]]. "
@@ -527,7 +536,7 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
         "claims": [claim.model_dump(include={"key", "label", "value", "unit", "numerator", "denominator"})
                    for claim in claims.values()],
     })
-    text, author = write_text(model if count else None, facts_json,
+    text, author, fallback = write_text(model if count else None, facts_json,
                               BriefText(summary=template_summary, outlook_reason=rule_reason), claims, meter)
     keys = {"window_days": "scope.window_days", "matched_postings": "demand.ads",
             "analysed_postings": "skills.analysed", "skill_postings": "skills.analysed",
@@ -553,6 +562,7 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
         pay_reported=pay_count, pay_band=band, pay_values=pay_values, hiring_outlook=hiring,
         outlook_confidence=claims["outlook"].confidence, outlook_reason=plain_text(text.outlook_reason),
         summary=text.summary, cited=sorted(set(CITATION.findall(text.summary + text.outlook_reason))),
+        fallback_reason=fallback,
         written_by=author, recommended_title=value("title.recommended") if "title.recommended" in claims else None,
         recommended_pay=describe_band(band) if band or not pay_values else
         "Too few for a band: " + "; ".join(describe_value(item) for item in pay_values[:3]),
@@ -575,7 +585,8 @@ def markdown(brief, evidence):
         safe(plain_text(brief.summary)), "", "## Hiring outlook", "",
         f"**{brief.hiring_outlook}** ({brief.outlook_confidence} confidence). {safe(brief.outlook_reason)}", "",
         "## Demand", "",
-        f"{brief.matched_postings} matching postings from {brief.employers} employers over {brief.window_days} days.",
+        f"{plural(brief.matched_postings, 'matching posting')} from {plural(brief.employers, 'employer')} over "
+        f"{brief.window_days} days.",
         f"{brief.recent_7_days.count} appeared in the last seven days "
         f"({brief.recent_7_days.confidence} confidence). Evidence {references(brief.recent_7_days.evidence)}.", "",
         "### Employers", "",

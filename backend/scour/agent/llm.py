@@ -23,9 +23,3 @@ def structured(model, schema, messages, meter=None):
         raise ValueError("The model answer did not match the schema.")
     return result["parsed"]
 
-
-def tool_calls(model, tools, messages, meter=None):
-    response = model.bind_tools(tools, tool_choice="required").invoke(messages)
-    if meter is not None:
-        meter.add(response)
-    return response.tool_calls

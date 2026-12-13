@@ -89,6 +89,30 @@ def test_model_broadening_adds_titles_that_keep_the_profession():
     assert values["result"].matched == 29
 
 
+def test_broadening_can_turn_on_web_search_when_the_plan_left_it_off(monkeypatch):
+    monkeypatch.setenv("SERPAPI_API_KEY", "test-key")
+
+    class Web:
+        def search(self, query, place, token=None, now=None):
+            postings = [posting(200 + i, source="Google Jobs") for i in range(20)]
+            return JobPage(query=query, postings=postings, boards_checked=["Google Jobs"])
+
+    model = FakeModel(structured={
+        "PlanDraft": {"title_variants": [], "use_web_search": False, "rationale": "Boards cover tech roles."},
+        "Broadening": [{"action": "enable_web_search", "new_titles": [], "window_days": 30,
+                        "reason": "Boards found few ads."}],
+    }, tool_rounds=[[("search_company_boards", {"title": "Data analyst", "max_age_days": 30}),
+                     ("search_web_jobs", {"title": "Data analyst", "page": 1})],
+                    [("search_web_jobs", {"title": "Data analyst", "page": 1})]])
+    graph, _ = start(fake_deps(model, FakeBoards([posting(1)]), Web()))
+    values = resume(graph)
+    assert values["plan"].web_search is True and values["result"].matched == 21
+    assert model.bound == [["search_company_boards"], ["search_company_boards", "search_web_jobs"]]
+    assert any("Turned on web search: Boards found few ads." in note for note in values["result"].brief.notes)
+    errors = [call.error for call in values["calls"] if call.error]
+    assert errors == ["Rejected: tool not available."]
+
+
 def test_web_search_is_bound_only_when_configured_and_budgeted():
     class Web:
         def __init__(self):

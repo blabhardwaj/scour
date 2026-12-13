@@ -99,6 +99,11 @@ class ScriptedModel:
         if name == "Broadening":
             return schema(action="widen_window", new_titles=[], window_days=min(90, data["window_days"] * 2),
                           reason="Offline mode: more days add older fake ads.")
+        if name == "RoundCalls":
+            return schema(calls=[{"tool": call["name"], "title": call["args"]["title"],
+                                  "max_age_days": call["args"].get("max_age_days", data["plan_window_days"]),
+                                  "page": call["args"].get("page", 1)}
+                                 for call in self.calls(set(data["tools_available"]), data)])
         if name == "SkillBatch":
             return SkillBatch(postings=[Mentions(posting_id=item["posting_id"], skills=found_in(item["excerpt"]))
                                         for item in data])
@@ -106,18 +111,6 @@ class ScriptedModel:
             return BriefText(summary="This brief was made in offline mode from fake ads. Treat every figure as a demo.",
                              outlook_reason="The outlook follows the computed counts from the fake ads.")
         raise ValueError(f"No scripted answer for {name}.")
-
-    def bind_tools(self, tools, tool_choice=None):
-        names = {tool.name for tool in tools}
-        model = self
-
-        class Runner:
-            def invoke(self, messages):
-                model.prompts.append(("tools", messages))
-                calls = model.calls(names, json.loads(messages[-1][1]))
-                return SimpleNamespace(tool_calls=calls, usage_metadata=usage(messages, calls).usage_metadata)
-
-        return Runner()
 
     def calls(self, names, data):
         done = {(call["tool"], call["title"].casefold(), call["page"]) for call in data["previous_calls"]

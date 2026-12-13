@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from scour import fake_mode
 from scour.agent.intake import Request, clarify, rule_questions
-from scour.agent.llm import Meter, structured, tool_calls
+from scour.agent.llm import Meter, structured
 from scour.sources import (GENERIC_WORDS, Ashby, GoogleJobs, Greenhouse, JobPage, JobPosting, JobQuery, JobsError, Lever,
                            PayRange, http_client, search_boards, serpapi_key, tokens)
 from scour.places import PLACES, normalise, resolve_exact
@@ -63,9 +63,22 @@ class SearchPlan(BaseModel):
     drafted_by: Literal["model", "rules", "user"]
 
 
+class ProposedCall(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tool: Literal["search_company_boards", "search_web_jobs"]
+    title: str
+    max_age_days: int
+    page: int
+
+
+class RoundCalls(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    calls: list[ProposedCall]
+
+
 class Broadening(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["widen_window", "add_titles"]
+    action: Literal["widen_window", "add_titles", "enable_web_search"]
     new_titles: list[str]
     window_days: int
     reason: str
@@ -445,16 +458,19 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         meter = Meter()
         if model is not None:
             try:
-                response = tool_calls(model, tools, meter=meter, messages=[
-                    ("system", "You choose job-search tool calls for a hiring market brief. Use only approved titles. "
-                     "Never set max_age_days above the plan window. The location is fixed by the tools. Do not repeat "
-                     f"a call already made. Make two to {MAX_CALLS_PER_ROUND} calls this round, in parallel. Company "
-                     "boards cover about 60 technology employers only. If search_web_jobs is available, call it in the "
-                     "first round for the main title, and again for other titles or the next page whenever earlier "
-                     "calls added few new postings. Web search has limited quota, so do not repeat it once enough "
-                     "postings are found."),
+                response = structured(model, RoundCalls, meter=meter, messages=[
+                    ("system", "You choose job-search tool calls for a hiring market brief. Use only approved titles "
+                     "and only the tools listed as available. search_company_boards takes title and max_age_days "
+                     "(never above the plan window; set page to 1). search_web_jobs takes title and page (set "
+                     "max_age_days to the plan window). The location is fixed by the tools. Do not repeat a call "
+                     f"already made. Return two to {MAX_CALLS_PER_ROUND} calls for this round; they run in parallel. "
+                     "Company boards cover about 60 technology employers only. If search_web_jobs is available, call "
+                     "it in the first round for the main title, and again for other titles or the next page whenever "
+                     "earlier calls added few new postings. Web search has limited quota, so do not repeat it once "
+                     "enough postings are found."),
                     ("human", json.dumps({
                         "role": state["request"].role, "location": state["request"].location,
+                        "tools_available": [tool.name for tool in tools],
                         "approved_titles": current.titles, "plan_window_days": current.window_days,
                         "target_postings": current.target, "relevant_postings_so_far": found, "round": round_,
                         "web_calls_left": MAX_WEB_CALLS - sum(call.tool == "search_web_jobs" and not call.error
@@ -463,7 +479,9 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                                                                     "returned", "new", "error"}) for call in calls],
                     })),
                 ])
-                proposed = [{"name": call["name"], "args": call["args"]} for call in response]
+                proposed = [{"name": call.tool, "args": {"title": call.title, "max_age_days": call.max_age_days}
+                             if call.tool == "search_company_boards" else {"title": call.title, "page": call.page}}
+                            for call in response.calls]
             except (APIConnectionError, APIStatusError, ValueError, TypeError):
                 proposed = []
         recorder = recorder_of(config)
@@ -661,15 +679,20 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         current, request = state["plan"], state["request"]
         found = len(relevant(state, deps.now()))
         meter = Meter()
+        can_enable = (not current.web_search and deps.web_enabled()
+                      and recorder_of(config).web_searches_this_month() < WEB_MONTHLY_STOP)
         choice = model_call(deps.model(), Broadening, meter=meter, messages=[
             ("system", "Too few job ads were found. Choose one way to broaden the search without changing the "
-             "location, profession or seniority: widen_window (set window_days between the current window and 90) "
-             "or add_titles (one or two alternative titles employers use for the same job, each sharing a key word "
-             "with the role). Web search mostly returns recent ads, so widening the window mainly helps company "
-             "boards; when web search found most ads, prefer add_titles. Give a one-sentence reason."),
+             "location, profession or seniority: widen_window (set window_days between the current window and 90), "
+             "add_titles (one or two alternative titles employers use for the same job, each sharing a key word "
+             "with the role) or enable_web_search (only when web_search_can_be_enabled is true; it adds Google "
+             "Jobs listings from LinkedIn, Naukri, Indeed and company sites). Web search mostly returns recent ads, "
+             "so widening the window mainly helps company boards; when web search found most ads, prefer "
+             "add_titles. Give a one-sentence reason."),
             ("human", json.dumps({"role": request.role, "location": request.location, "titles": current.titles,
                                   "window_days": current.window_days, "relevant_postings": found,
-                                  "minimum": current.minimum,
+                                  "minimum": current.minimum, "web_search_on": current.web_search,
+                                  "web_search_can_be_enabled": can_enable,
                                   "calls": [call.model_dump(include={"tool", "title", "returned", "new", "error"})
                                             for call in state.get("calls", [])]})),
         ])
@@ -677,6 +700,9 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         if choice and choice.action == "widen_window" and current.window_days < choice.window_days <= 90:
             update = {"window_days": choice.window_days}
             note = f"Widened the window from {current.window_days} to {choice.window_days} days: {choice.reason[:200]}"
+        elif choice and choice.action == "enable_web_search" and can_enable:
+            update = {"web_search": True}
+            note = f"Turned on web search: {choice.reason[:200]}"
         elif choice and choice.action == "add_titles":
             added = [title for title in unique_titles(choice.new_titles, request.role, 2)
                      if title.casefold() not in {t.casefold() for t in current.titles}]
@@ -780,7 +806,9 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                                             "outlook": brief.hiring_outlook, "claims": len(brief.claims)})
         recorder.step("brief.written", "Wrote the summary" + (" with the model; every number checked"
                                                               if brief.written_by == "model" else " from the template"),
-                      actor="model" if brief.written_by == "model" else "rule", **meter.tokens())
+                      actor="model" if brief.written_by == "model" else "rule",
+                      output={"written_by": brief.written_by, "cited": brief.cited},
+                      reason=brief.fallback_reason, **meter.tokens())
         return {"result": result}
 
     graph = StateGraph(Scout)

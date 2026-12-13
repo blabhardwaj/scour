@@ -132,14 +132,14 @@ def test_model_summary_is_kept_only_when_every_number_is_grounded():
     assert brief.outlook_reason == "Few employers are hiring."
     invented = Writer("We found 12 [[demand.ads]] ads. Salaries average 95,000 dollars. Demand grew 40% this year.")
     brief = build_brief(postings, facts(), {}, [], invented, NOW)
-    assert brief.written_by == "template"
+    assert brief.written_by == "template" and brief.fallback_reason == "numbers not in the cited claims: 40, 95000"
     assert brief.summary.startswith("We found 12 [[demand.ads]] matching Data analyst ads from 4 employers")
     uncited = Writer("We found 12 ads from 4 employers. Pay was not disclosed.")
     assert build_brief(postings, facts(), {}, [], uncited, NOW).written_by == "template"
     wrong_claim = Writer("We found 12 [[demand.employers]] ads. Pay was not disclosed.")
     assert build_brief(postings, facts(), {}, [], wrong_claim, NOW).written_by == "template"
     unknown_key = Writer("We found 12 [[demand.jobs]] ads. Pay was not disclosed.")
-    assert build_brief(postings, facts(), {}, [], unknown_key, NOW).written_by == "template"
+    assert build_brief(postings, facts(), {}, [], unknown_key, NOW).fallback_reason == "unknown claim key demand.jobs"
     word = Writer("We found 12 [[demand.ads]] ads from 4 [[demand.employers]] employers. Only one skill was found.")
     assert build_brief(postings, facts(), {}, [], word, NOW).written_by == "template"
     one_sentence = Writer("We found 12 [[demand.ads]] ads.")

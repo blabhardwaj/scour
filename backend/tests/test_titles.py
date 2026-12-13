@@ -25,6 +25,9 @@ def test_titles_reduce_to_their_core_role():
     assert group_key("Full-Stack Developer") == "full stack developer"
     assert group_key("Head of Product") == "head of product"
     assert group_key("Engineering Manager") == "engineering manager"
+    assert split_title("Senior / Staff Robotics Security Software Engineer") == (
+        "robotics security software engineer", ["senior", "staff"])
+    assert group_key("Data Analyst / Scientist") == "data analyst"
 
 
 def test_bengaluru_fixture_recommends_software_engineer():

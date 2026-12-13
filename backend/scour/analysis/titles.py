@@ -10,12 +10,19 @@ CUT = re.compile(r"\s*(?:,|\(|\[|\||/\s|\s[-–—]|[-–—]\s|:).*$")
 
 
 def split_title(title):
-    head = CUT.sub("", " ".join(str(title).split()))
+    text = " ".join(str(title).split())
+    words, levels = core_words(CUT.sub("", text))
+    if not words:
+        words, levels = core_words(CUT.sub("", re.sub(r"\s*/\s*", " ", text)))
+    return " ".join(words), levels
+
+
+def core_words(head):
     words = re.findall(r"[a-z0-9+#.]+", head.casefold())
     words = [part for word in words for part in ABBREVIATIONS.get(word.strip("."), word.strip(".")).split()]
     levels = [SENIORITY[word] for word in words if word in SENIORITY]
     kept = [word for word in words if word not in SENIORITY and not LEVEL.match(word)]
-    return " ".join(kept), levels
+    return kept, levels
 
 
 def group_key(title):
