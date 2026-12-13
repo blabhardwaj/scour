@@ -95,7 +95,7 @@ flowchart TD
 | API | FastAPI, Pydantic, SQLAlchemy 2, Alembic, SQLite | Typed routes and responses. Runs happen in a background worker and stream progress over server-sent events |
 | Dashboard | React 19, TypeScript (strict), Vite, Tailwind CSS 4, TanStack Query, React Router | API types are generated from the OpenAPI schema, so the frontend can't drift from the backend |
 | Places | GeoNames, bundled ([attribution](backend/scour/data/README.md)) | Place suggestions with no key and no network call |
-| Tests | pytest, with a fake model and fake job boards | No test calls a real API |
+| Tests | pytest with a fake model and fake job boards; Playwright for two browser flows in offline mode | No test calls a real API |
 
 ## 5. Setup
 
@@ -144,6 +144,7 @@ To try it with no keys and no network calls, start it with `SCOUR_FAKE_SOURCES=1
 | `cd backend && ../.venv/Scripts/python.exe -m pytest -q` | Runs the backend tests |
 | `cd web && npm run dev` | Starts the dashboard with hot reload on port 5180, sending `/api` to port 8504 |
 | `cd web && npm run build` | Type checks and builds the dashboard into `web/dist`, which FastAPI serves |
+| `cd web && npm run e2e` | Builds nothing itself: run `npm run build` first. Starts an offline server on port 8517 with a fresh data folder and runs the two browser flows (first time: `npx playwright install chromium`) |
 | `cd web && npm run api-types` | Regenerates the TypeScript API types from the running server |
 | `.venv/Scripts/python.exe -m scour.probe boards` | Checks the job boards. `web` checks SerpApi and `groq` checks the model. It prints no keys |
 
