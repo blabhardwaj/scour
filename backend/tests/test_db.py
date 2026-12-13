@@ -13,7 +13,7 @@ from scour.db.models import Base
 from scour.db.session import engine_for, upgrade
 from conftest import FakeBoards, fake_deps
 
-LEGACY_TABLES = {"users", "sessions", "searches", "research_results"}
+LEGACY_TABLES = {"users", "sessions"}
 LEGACY = """
     CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
         salt BLOB NOT NULL, password_hash BLOB NOT NULL);
@@ -31,9 +31,7 @@ def drift(path):
         changes = compare_metadata(MigrationContext.configure(connection), Base.metadata)
     engine.dispose()
     flat = [item for change in changes for item in (change if isinstance(change, list) else [change])]
-    return [change for change in flat if not (
-        change[0].endswith("_index") and change[1].name == "searches_owner"
-        or change[0] == "modify_nullable" and change[2] in LEGACY_TABLES)]
+    return [change for change in flat if not (change[0] == "modify_nullable" and change[2] in LEGACY_TABLES)]
 
 
 def test_fresh_database_matches_the_models(tmp_path):
@@ -45,7 +43,7 @@ def test_fresh_database_matches_the_models(tmp_path):
     engine.dispose()
     assert {"users", "sessions", "scouts", "runs", "steps", "postings", "claims", "briefs", "usage",
             "source_status"} <= tables
-    assert "accounts" not in tables
+    assert not {"accounts", "searches", "research_results"} & tables
     assert drift(path) == []
 
 
@@ -77,4 +75,7 @@ def test_old_searches_become_scouts(tmp_path):
     assert len(runs) == 1 and runs[0]["scout_id"] == "t1" and runs[0]["number"] == 1 and runs[0]["status"] == "done"
     assert json.loads(runs[0]["request_snapshot"])["role"] == "Data analyst"
     assert len(briefs) == 1 and json.loads(briefs[0]["brief"]) == {"role": "x"}
+    engine = engine_for(path)
+    assert not {"searches", "research_results"} & set(inspect(engine).get_table_names())
+    engine.dispose()
     assert drift(path) == []

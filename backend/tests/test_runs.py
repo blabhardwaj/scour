@@ -33,7 +33,7 @@ def offline_client(tmp_path, monkeypatch):
 
 def test_runs_are_queued_and_finish_in_the_background(tmp_path, monkeypatch):
     with offline_client(tmp_path, monkeypatch) as client:
-        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        client.post("/api/v1/auth/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
         created = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()
         scout, first = created["scout"], created["run"]
         assert first["status"] == "queued" and first["number"] == 1
@@ -48,8 +48,8 @@ def test_runs_are_queued_and_finish_in_the_background(tmp_path, monkeypatch):
         assert [run["number"] for run in client.get(f"/api/v1/scouts/{scout['id']}/runs").json()] == [2, 1]
         broad = client.post("/api/v1/scouts", json={"role": "Engineer", "location_label": "Austin"}).json()
         assert wait_for(client, broad["run"]["id"])["status"] == "needs_input"
-        client.post("/api/logout")
-        client.post("/api/register", json={"name": "B", "email": "b@example.test", "password": "offline password"})
+        client.post("/api/v1/auth/logout")
+        client.post("/api/v1/auth/register", json={"name": "B", "email": "b@example.test", "password": "offline password"})
         assert client.get(f"/api/v1/runs/{first['id']}").status_code == 404
         assert client.post(f"/api/v1/scouts/{scout['id']}/runs").status_code == 404
 
@@ -58,7 +58,7 @@ def test_a_missing_model_key_fails_the_run(tmp_path, monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     with offline_client(tmp_path, monkeypatch) as client:
         monkeypatch.delenv("SCOUR_FAKE_SOURCES")
-        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        client.post("/api/v1/auth/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
         run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
         failed = wait_for(client, run["id"])
         assert failed["status"] == "failed" and failed["error_code"] == "503" and "GROQ_API_KEY" in failed["error_message"]
@@ -93,7 +93,7 @@ def test_restart_marks_orphaned_runs(tmp_path, monkeypatch):
 
 def test_an_offline_run_records_the_expected_trace(tmp_path, monkeypatch):
     with offline_client(tmp_path, monkeypatch) as client:
-        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        client.post("/api/v1/auth/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
         run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
         assert wait_for(client, run["id"])["status"] == "done"
         steps = client.get(f"/api/v1/runs/{run['id']}/steps").json()
@@ -126,7 +126,7 @@ def test_runs_write_token_and_web_search_usage(tmp_path, monkeypatch):
     from scour.db.models import Usage
     from scour.trace.recorder import web_searches_this_month
     with offline_client(tmp_path, monkeypatch) as client:
-        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        client.post("/api/v1/auth/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
         run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
         wait_for(client, run["id"])
         steps = {step["kind"]: step for step in client.get(f"/api/v1/runs/{run['id']}/steps").json()}
@@ -148,7 +148,7 @@ def test_internal_failures_are_reported_to_keepsake(tmp_path, monkeypatch):
     monkeypatch.setattr(scour.report, "threading", now)
     monkeypatch.setattr("scour.runs.service.Request.model_validate", lambda values: 1 / 0)
     with offline_client(tmp_path, monkeypatch) as client:
-        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        client.post("/api/v1/auth/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
         run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
         failed = wait_for(client, run["id"])
     assert failed["status"] == "failed" and failed["error_code"] == "internal"
@@ -165,7 +165,7 @@ def test_reporting_is_off_without_keepsake_settings():
 
 def test_run_ledger_and_funnel_are_served(tmp_path, monkeypatch):
     with offline_client(tmp_path, monkeypatch) as client:
-        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        client.post("/api/v1/auth/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
         run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
         done = wait_for(client, run["id"])
         url = f"/api/v1/runs/{run['id']}/postings"
@@ -199,7 +199,7 @@ def read_events(client, url, headers=None):
 def test_events_stream_live_and_replay_without_gaps_or_duplicates(tmp_path, monkeypatch):
     import json
     with offline_client(tmp_path, monkeypatch) as client:
-        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        client.post("/api/v1/auth/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
         run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
         url = f"/api/v1/runs/{run['id']}/events"
         live = read_events(client, url)
@@ -211,8 +211,8 @@ def test_events_stream_live_and_replay_without_gaps_or_duplicates(tmp_path, monk
         resumed = read_events(client, url, {"Last-Event-ID": "5"})
         assert [int(event["id"]) for event in resumed if event["event"] == "step"] == seqs[5:]
         assert resumed[-1]["event"] == "run.status"
-        client.post("/api/logout")
-        client.post("/api/register", json={"name": "B", "email": "b@example.test", "password": "offline password"})
+        client.post("/api/v1/auth/logout")
+        client.post("/api/v1/auth/register", json={"name": "B", "email": "b@example.test", "password": "offline password"})
         assert client.get(url).status_code == 404
 
 
@@ -227,7 +227,7 @@ def test_events_arrive_live_while_the_run_is_working(tmp_path, monkeypatch):
 
     monkeypatch.setattr(FakeBoardSource, "collect", slow)
     with offline_client(tmp_path, monkeypatch) as client:
-        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        client.post("/api/v1/auth/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
         run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
         events = read_events(client, f"/api/v1/runs/{run['id']}/events")
         seqs = [int(event["id"]) for event in events if event["event"] == "step"]
@@ -238,7 +238,7 @@ def test_events_arrive_live_while_the_run_is_working(tmp_path, monkeypatch):
 
 
 def register(client, email="a@example.test"):
-    client.post("/api/register", json={"name": "A", "email": email, "password": "offline password"})
+    client.post("/api/v1/auth/register", json={"name": "A", "email": email, "password": "offline password"})
 
 
 def test_plan_approval_is_optional_and_answers_resume_the_run(tmp_path, monkeypatch):

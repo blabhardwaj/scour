@@ -133,3 +133,26 @@ def test_brief_exports_compare_and_health(tmp_path, monkeypatch):
         assert boards and all(row["last_ok"] and row["last_error"] is None for row in boards.values())
         assert {row["source"] for row in health["sources"]} <= {"Ashby", "Greenhouse", "Lever", "Google Jobs"}
         assert health["days"] and all(row["ok"] > 0 for row in health["days"])
+
+
+def test_sign_up_cookie_and_scout_input_checks(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        response = client.post("/api/v1/auth/register", json={"name": "A", "email": "a@example.test", "password": PASSWORD})
+        assert "HttpOnly" in response.headers["set-cookie"]
+        austin = client.get("/api/v1/places?q=Austin").json()[0]
+        assert austin["label"] == "Austin, Texas, United States"
+        assert client.post("/api/v1/scouts", json={"role": " ", "location_label": "Texas"}).status_code == 422
+        wrong = {"role": "Civil engineer", "location_label": "Austin, Minnesota, United States", "place_id": austin["id"]}
+        assert client.post("/api/v1/scouts", json={**wrong, "run": False}).status_code == 422
+        assert client.get("/api/v1/scouts").json() == []
+        scoped = client.post("/api/v1/scouts", json={"role": "Civil engineer", "location_label": austin["label"],
+                                                     "place_id": austin["id"], "run": False})
+        assert scoped.status_code == 201 and scoped.json()["scout"]["place_id"] == austin["id"]
+        client.post("/api/v1/auth/logout")
+        assert client.get("/api/v1/scouts").status_code == 401
+        client.post("/api/v1/auth/login", json={"email": "a@example.test", "password": PASSWORD})
+        assert [item["role"] for item in client.get("/api/v1/scouts").json()] == ["Civil engineer"]
+        scout_url = f"/api/v1/scouts/{scoped.json()['scout']['id']}"
+        assert client.patch(scout_url, json={"location_label": "Dallas", "place_id": austin["id"]}).status_code == 422
+        assert client.patch(scout_url, json={"role": "  "}).status_code == 422
+        assert client.get(scout_url).json()["location_label"] == austin["label"]

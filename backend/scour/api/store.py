@@ -5,8 +5,6 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scour.db.session import upgrade
-
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -22,10 +20,6 @@ def database(path: Path):
             yield connection
     finally:
         connection.close()
-
-
-def initialise(path):
-    upgrade(path)
 
 
 def password_digest(password, salt):

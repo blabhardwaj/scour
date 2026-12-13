@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request as HTTPRequest, Response
 from fastapi.responses import PlainTextResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 
 from scour.agent.graph import WEB_MONTHLY_STOP
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/v1")
 
 
 class ScoutIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     role: str = Field(min_length=1, max_length=120)
     location_label: str = Field(min_length=1, max_length=120)
     place_id: str | None = Field(default=None, max_length=12)
@@ -302,7 +302,7 @@ def logout(request: HTTPRequest, response: Response):
 
 
 class ScoutPatch(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     role: str | None = Field(default=None, min_length=1, max_length=120)
     location_label: str | None = Field(default=None, min_length=1, max_length=120)
     place_id: str | None = Field(default=None, max_length=12)
@@ -388,6 +388,14 @@ def get_scout(scout_id: str, request: HTTPRequest, user=Depends(session_user)):
                                              for run, brief in rows]}
 
 
+def check_request(scout):
+    try:
+        Request(role=scout.role, location=scout.location_label, place_id=scout.place_id, seniority=scout.seniority,
+                work_mode=scout.work_mode, currency=scout.currency)
+    except ValidationError as error:
+        raise HTTPException(422, error.errors()[0]["msg"].removeprefix("Value error, ")) from None
+
+
 @router.patch("/scouts/{scout_id}")
 def patch_scout(scout_id: str, payload: ScoutPatch, request: HTTPRequest, user=Depends(session_user)):
     changes = payload.model_dump(exclude_unset=True)
@@ -400,6 +408,7 @@ def patch_scout(scout_id: str, payload: ScoutPatch, request: HTTPRequest, user=D
             changes["place_id"] = None
         for key, value in changes.items():
             setattr(scout, key, value)
+        check_request(scout)
         scout.updated = now()
         return scout_out(scout)
 
@@ -415,6 +424,7 @@ def create_scout(payload: ScoutIn, request: HTTPRequest, user=Depends(session_us
     with request.app.state.sessions.begin() as session:
         scout = Scout(id=str(uuid4()), owner=user["id"], created=stamp, updated=stamp,
                       **payload.model_dump(exclude={"run"}))
+        check_request(scout)
         session.add(scout)
     run = request.app.state.runs.create(scout.id) if payload.run else None
     return {"scout": scout_out(scout), "run": run_out(run) if run else None}

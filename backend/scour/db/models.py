@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import JSON, REAL, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
+from sqlalchemy import JSON, REAL, Float, ForeignKey, Index, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 RUN_STATUSES = ("queued", "running", "needs_input", "done", "partial", "failed", "cancelled")
@@ -29,21 +29,6 @@ class Session(Base):
     digest: Mapped[str] = mapped_column(Text, primary_key=True)
     owner: Mapped[str] = mapped_column(Text, ForeignKey("users.id"))
     expires: Mapped[float] = mapped_column(REAL)
-
-
-class Search(Base):
-    __tablename__ = "searches"
-    __table_args__ = (Index("searches_owner", "owner", "updated"),)
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
-    owner: Mapped[str] = mapped_column(Text, ForeignKey("users.id"))
-    updated: Mapped[str] = mapped_column(Text)
-    archived: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-
-
-class ResearchResult(Base):
-    __tablename__ = "research_results"
-    search_id: Mapped[str] = mapped_column(Text, ForeignKey("searches.id"), primary_key=True)
-    result: Mapped[str] = mapped_column(Text)
 
 
 class Scout(Base):

@@ -1,27 +1,21 @@
-from fastapi.testclient import TestClient
-
-from scour.fake import offline_deps
+from test_runs import offline_client, wait_for
 
 
 def test_offline_mode_runs_a_full_search_without_keys(tmp_path, monkeypatch):
-    monkeypatch.setenv("SCOUR_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("SCOUR_FAKE_SOURCES", "1")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
-    monkeypatch.setattr("scour.api.main.DEPS", offline_deps())
-    from scour.api.main import app
-    with TestClient(app) as client:
-        client.post("/api/register", json={"name": "Demo", "email": "demo@example.test", "password": "offline password"})
-        broad = client.post("/api/intakes", json={"role": "Engineer", "location": "Austin"}).json()
-        assert broad["status"] == "clarify" and "role" in broad["questions"]
-        direct = client.post("/api/intakes", json={"role": "Data analyst", "location": "Bengaluru"}).json()
-        assert direct["status"] == "ready" and direct["plan"]["drafted_by"] == "model"
-        result = client.post(f"/api/intakes/{direct['id']}/research")
-        assert result.status_code == 200, result.text
-        body = result.json()
-        assert body["matched"] >= 15
-        assert "Google Jobs" in body["checked"]
-        assert {call["chosen_by"] for call in body["calls"]} == {"model"}
-        brief = client.get(f"/api/intakes/{direct['id']}/research/export/json").json()["brief"]
+    with offline_client(tmp_path, monkeypatch) as client:
+        client.post("/api/v1/auth/register", json={"name": "Demo", "email": "demo@example.test", "password": "offline password"})
+        broad = client.post("/api/v1/scouts", json={"role": "Engineer", "location_label": "Austin"}).json()
+        waiting = wait_for(client, broad["run"]["id"])
+        assert waiting["status"] == "needs_input" and "role" in waiting["pause"]["questions"]
+        direct = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()
+        run = wait_for(client, direct["run"]["id"])
+        assert run["status"] == "done", run["error_message"]
+        assert run["plan"]["drafted_by"] == "model"
+        result = run["brief"]
+        assert result["matched"] >= 15 and "Google Jobs" in result["checked"]
+        assert {call["chosen_by"] for call in result["calls"]} == {"model"}
+        brief = client.get(f"/api/v1/runs/{run['id']}/brief.json").json()["brief"]
         assert brief["hiring_outlook"] in {"Favourable", "Competitive", "Hard to fill"}
         assert brief["written_by"] == "model"
         assert brief["skills"] and brief["recommended_skills"]
