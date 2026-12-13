@@ -170,7 +170,8 @@ def create_run(scout_id: str, request: HTTPRequest, payload: RunIn | None = None
 def claims_of(session, run_id):
     rows = session.scalars(select(Claim).where(Claim.run_id == run_id).order_by(Claim.key)).all()
     return {row.key: {key: getattr(row, key) for key in ("label", "value", "unit", "numerator", "denominator",
-                                                         "formula", "confidence", "confidence_reason", "caveats")}
+                                                         "formula", "confidence", "confidence_reason", "caveats",
+                                                         "posting_ids")}
             for row in rows}
 
 

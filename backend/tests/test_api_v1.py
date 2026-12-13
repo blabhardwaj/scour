@@ -110,8 +110,8 @@ def test_brief_exports_compare_and_health(tmp_path, monkeypatch):
         scout, run = first_scout(client)
         again = wait_for(client, client.post(f"/api/v1/scouts/{scout['id']}/runs").json()["id"])
         exported = client.get(f"/api/v1/runs/{run['id']}/brief.json").json()
-        assert exported["run_id"] == run["id"] and exported["schema_version"] == 0
-        assert exported["brief"] == run["brief"]["brief"] and exported["claims"] == {}
+        assert exported["run_id"] == run["id"] and exported["schema_version"] == 1
+        assert exported["brief"] == run["brief"]["brief"] and exported["claims"]["demand.ads"]["value"] == exported["brief"]["matched_postings"]
         text = client.get(f"/api/v1/runs/{run['id']}/brief.md")
         assert text.headers["content-type"].startswith("text/markdown") and "Data analyst" in text.text
         assert "attachment" in text.headers["content-disposition"]
@@ -119,7 +119,8 @@ def test_brief_exports_compare_and_health(tmp_path, monkeypatch):
         assert client.get(f"/api/v1/runs/{paused['id']}/brief.json").status_code == 404
         compared = client.get(f"/api/v1/runs/compare?a={run['id']}&b={again['id']}").json()
         assert compared["a"]["run"]["id"] == run["id"] and compared["b"]["summary"]["status"] == "done"
-        assert compared["rows"] == []
+        assert {row["key"] for row in compared["rows"]} >= {"demand.ads", "outlook"}
+        assert all(row["a"] and row["b"] for row in compared["rows"] if row["key"] == "demand.ads")
         health = client.get("/api/v1/health/sources").json()
         assert health["serpapi_searches_this_month"] > 0 and health["groq_tokens_today"] > 0
         assert health["failed_runs"] == [] and isinstance(health["sources"], list)

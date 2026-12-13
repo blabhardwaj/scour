@@ -11,10 +11,12 @@ from sqlalchemy import func, select
 from scour.agent.graph import RunCancelled, groq_failure, require_model_key
 from scour.agent.intake import Request
 from scour.analysis.brief import markdown
-from scour.db.models import Brief, Run, Scout, User
+from scour.db.models import Brief, Claim, Run, Scout, User
 from scour.report import report_error
 from scour.sources import JobsError
 from scour.trace.recorder import TraceRecorder
+
+BRIEF_SCHEMA = 1
 
 log = logging.getLogger("scour.runs")
 
@@ -142,8 +144,11 @@ class RunService:
             run.plan = result.plan.model_dump(mode="json")
             run.status, run.finished = "done", now()
             finished = run
-            session.merge(Brief(run_id=run_id, schema_version=0, brief=result.model_dump(mode="json"),
+            session.merge(Brief(run_id=run_id, schema_version=BRIEF_SCHEMA,
+                                brief=result.model_dump(mode="json", exclude={"brief": {"claims"}}),
                                 markdown=markdown(result.brief, result.evidence) if result.brief else ""))
+            for claim in result.brief.claims if result.brief else []:
+                session.add(Claim(id=str(uuid4()), run_id=run_id, **claim.model_dump(mode="json")))
         self.announce(finished)
 
     def pause(self, run):

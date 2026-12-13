@@ -307,7 +307,7 @@ function displayBrief(brief) {
     brief.outlook_confidence + " confidence. " + brief.outlook_reason;
   document.querySelector("#brief-summary").textContent = brief.summary;
   const demand = document.querySelector("#brief-demand");
-  demand.textContent = brief.recent_7_days.count + " of " + brief.analysed_postings +
+  demand.textContent = brief.recent_7_days.count + " of " + brief.matched_postings +
     " postings appeared in the last seven days · " + brief.recent_7_days.confidence;
   references(demand, brief.recent_7_days.evidence);
   findingList("#brief-employers", brief.top_employers);

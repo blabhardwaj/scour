@@ -1,4 +1,4 @@
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import datetime, timedelta
 from html import escape
 import json
@@ -11,8 +11,8 @@ from groq import APIConnectionError, APIStatusError
 from pydantic import BaseModel, ConfigDict, Field
 
 from scour.agent.llm import structured
+from scour.analysis.claims import Claim, ClaimBook, Confidence
 
-Confidence = Literal["High", "Medium", "Low"]
 Outlook = Literal["Favourable", "Competitive", "Hard to fill"]
 SKILL_ALIASES = {
     "aws": "AWS", "amazon web services": "AWS", "gcp": "Google Cloud",
@@ -111,6 +111,8 @@ class MarketBrief(BaseModel):
     notes: list[str]
     clarifications: list[dict[str, str]] = Field(default_factory=list)
     clarification_questions: list[dict[str, str]] = Field(default_factory=list)
+    claims: list[Claim] = Field(default_factory=list)
+    claim_keys: dict[str, str] = Field(default_factory=dict)
 
 
 def confidence(count, denominator, *, partial=False, capped=False) -> Confidence:
@@ -262,40 +264,143 @@ def describe_band(band):
             f"(median {band.median:,.0f}, {band.count} postings)")
 
 
-def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], analysed, model=None, now=None,
-                meter=None):
-    now = now or datetime.now().astimezone()
+def level_reason(count, partial, label="ads kept"):
+    if partial:
+        return f"{count} {label}, but a source was unavailable, so Low"
+    return f"{count} {label}; High needs 30 with 80% coverage, Medium 10 with 50%"
+
+
+def share_reason(count, denominator, partial=False):
+    if partial:
+        return f"{count} of {denominator}, but a source or skill batch failed, so Low"
+    return f"{count} of {denominator}; High needs 30 and 80%, Medium 10 and 50%"
+
+
+def claims_for(postings, facts, batches, analysed, ids, now):
+    book = ClaimBook()
     count = len(postings)
     partial = bool(facts.source_errors)
-    recent = [i for i, job in enumerate(postings, 1)
-              if not job.undated and now - timedelta(days=7) <= job.created <= now]
+    caveats = [f"Source unavailable: {name}" for name in sorted(facts.source_errors)]
+
+    def refs(indices):
+        return [ids[i - 1] for i in indices]
+
+    everything = list(range(1, count + 1))
+    book.add("scope.window_days", label="Search window", value=facts.window_days, unit="days",
+             formula="Posting window chosen in the run plan", confidence="High",
+             confidence_reason="Set by the plan, not measured")
+    book.add("demand.ads", label="Matching ads", value=count, unit="ads",
+             formula="Unique ads kept after every filter", confidence=confidence(count, count, partial=partial),
+             confidence_reason=level_reason(count, partial), caveats=caveats, posting_ids=refs(everything))
     employers = defaultdict(list)
     for i, job in enumerate(postings, 1):
         employers[job.company].append(i)
-    evidence = defaultdict(set)
-    labels = {}
+    book.add("demand.employers", label="Employers hiring", value=len(employers), unit="employers",
+             formula="Distinct company names among kept ads",
+             confidence=confidence(count, count, partial=partial), confidence_reason=level_reason(count, partial),
+             caveats=caveats, posting_ids=refs(everything))
+    recent = [i for i, job in enumerate(postings, 1)
+              if not job.undated and now - timedelta(days=7) <= job.created <= now]
+    book.add("demand.recent_7d", label="Posted in the last seven days", value=len(recent), unit="ads",
+             numerator=len(recent), denominator=count, formula="Ads posted in the last 7 days ÷ ads kept",
+             confidence=confidence(count, count, partial=partial), confidence_reason=level_reason(count, partial),
+             caveats=caveats + (["Undated ads are not counted as recent"] if any(j.undated for j in postings) else []),
+             posting_ids=refs(recent))
+    top = sorted(employers.items(), key=lambda item: (-len(item[1]), item[0]))[:5]
+    employer_keys = []
+    for name, indices in top:
+        employer_keys.append(book.add(
+            book.unique("employer", name), label=name, value=len(indices), unit="ads", numerator=len(indices),
+            denominator=count, formula=f"Ads from {name} ÷ ads kept",
+            confidence=confidence(len(indices), count, partial=partial),
+            confidence_reason=share_reason(len(indices), count, partial), caveats=caveats, posting_ids=refs(indices)))
+    titles = defaultdict(list)
+    for i, job in enumerate(postings, 1):
+        titles[job.title].append(i)
+    if titles:
+        title, indices = min(titles.items(), key=lambda item: (-len(item[1]), item[0]))
+        book.add("title.recommended", label="Title to advertise", value=title, unit="title",
+                 numerator=len(indices), denominator=count, formula="Most common exact title among kept ads",
+                 confidence=confidence(len(indices), count, partial=partial),
+                 confidence_reason=share_reason(len(indices), count, partial), caveats=caveats,
+                 posting_ids=refs(indices))
+    paid = [i for i, job in enumerate(postings, 1) if job.pay is not None]
+    rate = round(100 * len(paid) / count) if count else 0
+    book.add("pay.disclosed_share", label="Ads that disclose pay", value=rate, unit="%", numerator=len(paid),
+             denominator=count, formula="Ads with a pay figure ÷ ads kept",
+             confidence=confidence(count, count, partial=partial), confidence_reason=level_reason(count, partial),
+             caveats=caveats, posting_ids=refs(paid))
+    band = compensation(postings, facts.country, partial)
+    if band:
+        book.add("pay.band", label="Pay band", unit=f"{band.currency} per {PERIOD_WORDS[band.interval]}",
+                 value={"currency": band.currency, "interval": band.interval, "lower": band.lower,
+                        "median": band.median, "upper": band.upper},
+                 numerator=band.count, denominator=count,
+                 formula="Middle half (25th to 75th percentile) of range midpoints in one currency and period",
+                 confidence=band.confidence, confidence_reason=share_reason(band.count, count, partial),
+                 caveats=caveats + ["Ads with another currency or pay period are left out"],
+                 posting_ids=refs(band.evidence))
+    failed = sum(result.fallback for result in batches.values())
+    skill_postings = len(analysed)
+    book.add("skills.analysed", label="Ads read for skills", value=skill_postings, unit="ads",
+             numerator=skill_postings, denominator=count,
+             formula="Most recent kept ads with a description, up to the reading limit", confidence="High",
+             confidence_reason="Counted directly", posting_ids=refs(analysed))
+    book.add("skills.fallback_batches", label="Skill batches read by keyword fallback", value=failed,
+             unit="batches", numerator=failed, denominator=len(batches),
+             formula="Batches where the model failed and keyword matching was used", confidence="High",
+             confidence_reason="Counted directly")
+    evidence, labels = defaultdict(set), {}
     for result in batches.values():
         for posting_id, skills in result.mentions.items():
             for skill in skills:
                 evidence[skill.casefold()].add(posting_id)
                 labels.setdefault(skill.casefold(), skill)
-    failed = sum(result.fallback for result in batches.values())
-    skill_postings = len(analysed)
-    skills = [
-        Finding(label=labels[key], count=len(ids), evidence=sorted(ids),
-                confidence=confidence(len(ids), skill_postings, capped=True, partial=partial or bool(failed)))
-        for key, ids in sorted(evidence.items(), key=lambda item: (-len(item[1]), item[0]))[:8]
-    ]
-    top = [
-        Finding(label=name, count=len(ids), evidence=ids, confidence=confidence(len(ids), count, partial=partial))
-        for name, ids in sorted(employers.items(), key=lambda item: (-len(item[1]), item[0]))[:5]
-    ]
-    pay_count = sum(job.pay is not None for job in postings)
-    band = compensation(postings, facts.country, partial)
+    skill_partial = partial or bool(failed)
+    skill_keys = []
+    for name, indices in sorted(evidence.items(), key=lambda item: (-len(item[1]), item[0]))[:8]:
+        skill_keys.append(book.add(
+            book.unique("skill", labels[name]), label=labels[name], value=len(indices), unit="ads",
+            numerator=len(indices), denominator=skill_postings,
+            formula=f"Ads that mention {labels[name]} ÷ ads read for skills",
+            confidence=confidence(len(indices), skill_postings, partial=skill_partial, capped=True),
+            confidence_reason=share_reason(len(indices), skill_postings, skill_partial),
+            caveats=caveats + (["Some batches used keyword matching"] if failed else []),
+            posting_ids=refs(sorted(indices))))
     hiring, rule_reason = outlook(count, len(employers), len(recent), facts)
     outlook_confidence = "Low" if count < 10 or partial or facts.broadened else (
         "Medium" if count >= 25 and len(employers) >= 5 else "Low")
-    title = Counter(job.title for job in postings).most_common(1)
+    book.add("outlook", label="Hiring outlook", value=hiring, formula=(
+        "Hard to fill: 25+ ads, 10+ employers and half posted this week. Favourable: under 10 ads or 3 or fewer "
+        "employers. Otherwise Competitive."), confidence=outlook_confidence, confidence_reason=(
+        "Low when under 10 ads, a source failed or the search was broadened; Medium needs 25 ads and 5 employers"),
+        caveats=caveats + list(facts.broadened), posting_ids=refs(everything))
+    return book, rule_reason, employer_keys, skill_keys, band
+
+
+def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], analysed, model=None, now=None,
+                meter=None, ids=None):
+    now = now or datetime.now().astimezone()
+    ids = ids or [str(i) for i in range(1, len(postings) + 1)]
+    book, rule_reason, employer_keys, skill_keys, band = claims_for(postings, facts, batches, analysed, ids, now)
+    claims = book.claims
+
+    def value(key):
+        return claims[key].value
+
+    count, employers, skill_postings = value("demand.ads"), value("demand.employers"), value("skills.analysed")
+    position = {posting_id: i for i, posting_id in enumerate(ids, 1)}
+
+    def finding(key, label=None):
+        claim = claims[key]
+        return Finding(label=label or claim.label, count=claim.value, confidence=claim.confidence,
+                       evidence=[position[posting_id] for posting_id in claim.posting_ids])
+
+    recent = finding("demand.recent_7d")
+    top = [finding(key) for key in employer_keys]
+    skills = [finding(key) for key in skill_keys]
+    pay_count, rate = claims["pay.disclosed_share"].numerator, value("pay.disclosed_share")
+    hiring = value("outlook")
     notes = ["Counts are unique job ads observed in the searched sources, not vacancies or candidate supply."]
     notes.extend(facts.broadened)
     if facts.below_minimum:
@@ -312,16 +417,15 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
     if skill_postings < count:
         notes.append(f"Skills come from the {skill_postings} most recent postings with descriptions; "
                      f"demand and pay use all {count}.")
-    if failed:
+    if failed := value("skills.fallback_batches"):
         notes.append(f"Local skill matching was used for {failed} of {len(batches)} excerpt batches.")
     if facts.currency and facts.currency != {"us": "USD", "in": "INR"}[facts.country]:
         notes.append(f"Pay is reported in the market currency. No conversion to {facts.currency} was made.")
     notes.append("The pay band is the middle half of range midpoints for one currency and pay period.")
-    rate = round(100 * pay_count / count) if count else 0
     skill_text = ", ".join(f"{item.label} ({item.count} of {skill_postings})" for item in skills[:3])
     template_summary = (
-        f"We found {count} matching {facts.role} ads from {plural(len(employers), 'employer')} in {facts.location} over "
-        f"{facts.window_days} days, {len(recent)} of them in the last week. "
+        f"We found {count} matching {facts.role} ads from {plural(employers, 'employer')} in {facts.location} over "
+        f"{facts.window_days} days, {recent.count} of them in the last week. "
         + (f"Pay disclosed in {pay_count} ads gives a band of {describe_band(band)}. " if band else
            f"Only {pay_count} of {count} ads ({rate}%) disclosed pay, too few for a band. ")
         + (f"The most requested skills were {skill_text}." if skills else "Skill evidence was too thin to rank.")
@@ -331,30 +435,37 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
     )
     facts_json = json.dumps({
         "role": facts.role, "location": facts.location, "window_days": facts.window_days,
-        "matching_ads": count, "employers": len(employers), "posted_last_7_days": len(recent),
+        "matching_ads": count, "employers": employers, "posted_last_7_days": recent.count,
         "top_employers": [[item.label, item.count] for item in top],
         "ads_with_pay": pay_count, "pay_disclosure_percent": rate,
         "pay_band": band.model_dump(exclude={"evidence", "confidence"}) if band else None,
         "skills_from_ads": skill_postings, "top_skills": [[item.label, item.count] for item in skills[:5]],
         "outlook": hiring, "outlook_rule": rule_reason, "limitations": notes[:4],
     })
-    numbers = [count, len(employers), len(recent), pay_count, rate, facts.window_days, skill_postings,
-               *(item.count for item in top), *(item.count for item in skills)]
-    if band:
-        numbers += [band.count, band.lower, band.median, band.upper]
-    allowed = allowed_numbers(numbers) | {7.0}
+    allowed = allowed_numbers(book.numbers()) | {7.0}
     text, author = write_text(model if count else None, facts_json,
                               BriefText(summary=template_summary, outlook_reason=rule_reason), allowed, meter)
+    keys = {"window_days": "scope.window_days", "matched_postings": "demand.ads",
+            "analysed_postings": "skills.analysed", "skill_postings": "skills.analysed",
+            "employers": "demand.employers", "recent_7_days.count": "demand.recent_7d",
+            "fallback_batches": "skills.fallback_batches", "pay_reported": "pay.disclosed_share",
+            "hiring_outlook": "outlook", "outlook_confidence": "outlook"}
+    keys |= {f"top_employers.{i}.count": key for i, key in enumerate(employer_keys)}
+    keys |= {f"skills.{i}.count": key for i, key in enumerate(skill_keys)}
+    if band:
+        keys |= {f"pay_band.{field}": "pay.band" for field in ("count", "median", "lower", "upper")}
+    if "title.recommended" in claims:
+        keys["recommended_title"] = "title.recommended"
     return MarketBrief(
-        role=facts.role, location=facts.location, generated_at=now, window_days=facts.window_days,
-        matched_postings=count, analysed_postings=count, employers=len(employers),
-        recent_7_days=Finding(label="Published in the last seven days", count=len(recent), evidence=recent,
-                              confidence=confidence(count, count, partial=partial)),
+        role=facts.role, location=facts.location, generated_at=now, window_days=value("scope.window_days"),
+        matched_postings=count, analysed_postings=skill_postings, employers=employers,
+        recent_7_days=recent.model_copy(update={"label": "Published in the last seven days"}),
         top_employers=top, skills=skills, skill_postings=skill_postings, fallback_batches=failed,
-        pay_reported=pay_count, pay_band=band, hiring_outlook=hiring, outlook_confidence=outlook_confidence,
-        outlook_reason=text.outlook_reason, summary=text.summary, written_by=author,
-        recommended_title=title[0][0] if title else None, recommended_pay=describe_band(band),
-        recommended_skills=[skill.label for skill in skills[:3]], boards=facts.sources, notes=notes,
+        pay_reported=pay_count, pay_band=band, hiring_outlook=hiring,
+        outlook_confidence=claims["outlook"].confidence, outlook_reason=text.outlook_reason, summary=text.summary,
+        written_by=author, recommended_title=value("title.recommended") if "title.recommended" in claims else None,
+        recommended_pay=describe_band(band), recommended_skills=[skill.label for skill in skills[:3]],
+        boards=facts.sources, notes=notes, claims=list(claims.values()), claim_keys=keys,
     )
 
 

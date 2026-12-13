@@ -731,8 +731,9 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                          broadened=state.get("broadened", []), currency=request.currency,
                          below_minimum=len(postings) < current.minimum)
         meter = Meter()
+        run_key = getattr(recorder_of(config), "run_id", "memory")
         brief = build_brief(postings, facts, state.get("batches", {}), state.get("analysed", []),
-                            deps.model(), deps.now(), meter)
+                            deps.model(), deps.now(), meter, [ledger_id(run_key, p.id) for p in postings])
         brief.clarifications = state.get("history", [])
         brief.clarification_questions = state.get("question_history", [])
         result = ResearchResult(
@@ -745,7 +746,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         recorder = recorder_of(config)
         recorder.step("metrics.computed", f"Computed figures from {len(postings)} ads: outlook {brief.hiring_outlook}",
                       actor="rule", output={"matched": len(postings), "with_pay": result.with_pay,
-                                            "outlook": brief.hiring_outlook})
+                                            "outlook": brief.hiring_outlook, "claims": len(brief.claims)})
         recorder.step("brief.written", "Wrote the summary" + (" with the model; every number checked"
                                                               if brief.written_by == "model" else " from the template"),
                       actor="model" if brief.written_by == "model" else "rule", **meter.tokens())
