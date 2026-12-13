@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from hashlib import sha1
+import os
 from html import unescape
 import re
 from threading import Lock
@@ -38,6 +39,10 @@ LEVER_EMPLOYERS = {
     "palantir": "Palantir", "meesho": "Meesho", "zeta": "Zeta", "cred": "CRED", "outreach": "Outreach",
 }
 SERPAPI_URL = "https://serpapi.com/search.json"
+
+
+def serpapi_key():
+    return os.getenv("SERPAPI_API_KEY", "").strip()
 LOCATION_ALIASES = {"bangalore": "bengaluru", "tx": "texas"}
 COUNTRY_NAMES = {"in": {"in", "ind", "india"}, "us": {"us", "usa", "united states"}}
 GENERIC_WORDS = {"senior", "sr", "junior", "jr", "lead", "staff", "principal", "i", "ii", "iii", "iv"}
@@ -73,6 +78,7 @@ class JobPosting(BaseModel):
     source: Literal["Ashby", "Greenhouse", "Lever", "Google Jobs"] = "Ashby"
     via: str | None = None
     date_estimated: bool = False
+    undated: bool = False
 
 
 class JobPage(BaseModel):
@@ -397,6 +403,8 @@ def pay_from_text(text, country):
         return None
     lowered = text.casefold().replace(",", "")
     currency = "INR" if "₹" in text or "inr" in lowered or "lakh" in lowered else "USD" if "$" in text else None
+    if currency is None and not re.search(r"[€£¥]|\b(eur|gbp|aud|cad|sgd)\b", lowered):
+        currency = {"in": "INR", "us": "USD"}[country]
     period = next((value for word, value in PAY_PERIODS.items() if re.search(rf"\b(a|an|per)\s+{word}", lowered)), None)
     if currency is None or period is None or country != {"INR": "in", "USD": "us"}[currency]:
         return None
@@ -439,7 +447,7 @@ class GoogleJobs:
             raise JobsError("The Google Jobs search quota is used up. Wait or continue with employer boards.",
                             status_code=429)
         if response.status_code in {401, 403}:
-            raise JobsError("The web search service rejected the SERPAPI_API_KEY. Check the local key.")
+            raise JobsError("The web search service rejected the SerpApi key. Check the local key.")
         if error and "hasn't returned any results" in str(error):
             return JobPage(query=query, postings=[], boards_checked=[self.name])
         if error or not response.is_success:
@@ -468,8 +476,8 @@ class GoogleJobs:
             return None
         details = item.get("detected_extensions") or {}
         created = posted_date(details.get("posted_at"), now)
-        if created is None:
-            raise ValueError("Missing posting age.")
+        undated = created is None
+        created = created or now
         if created < start:
             return None
         links = [option.get("link") for option in item.get("apply_options") or []] + [item.get("share_link")]
@@ -480,7 +488,7 @@ class GoogleJobs:
         return JobPosting(
             id="google:" + sha1(item["job_id"].encode()).hexdigest()[:16], source="Google Jobs", via=via,
             title=title, location=location, company=item["company_name"].strip(), created=created,
-            date_estimated=True, url=url._replace(fragment="").geturl(),
+            date_estimated=not undated, undated=undated, url=url._replace(fragment="").geturl(),
             snippet=(item.get("description") or "")[:1800] or None,
             pay=pay_from_text(details.get("salary"), query.country),
         )

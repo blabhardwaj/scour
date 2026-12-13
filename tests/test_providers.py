@@ -210,6 +210,9 @@ def test_board_responses_are_cached_between_calls(monkeypatch):
     ("₹6–9 lakhs a year", "in", ("INR", "1 YEAR", 600_000, 900_000)),
     ("₹30K–50K a month", "in", ("INR", "1 MONTH", 30_000, 50_000)),
     ("$90,000 a year", "us", ("USD", "1 YEAR", 90_000, 90_000)),
+    ("145K–175K a year", "us", ("USD", "1 YEAR", 145_000, 175_000)),
+    ("6,666.66–7,083.33 a month", "us", ("USD", "1 MONTH", 6_666.66, 7_083.33)),
+    ("4–6 lakhs a year", "in", ("INR", "1 YEAR", 400_000, 600_000)),
 ])
 def test_salary_text_parsing(text, country, expected):
     pay = pay_from_text(text, country)
@@ -218,6 +221,7 @@ def test_salary_text_parsing(text, country, expected):
 
 @pytest.mark.parametrize("text, country", [
     ("Competitive", "us"), ("$80K–$120K", "us"), ("₹6–9 lakhs a year", "us"), ("$12 a year", "us"), (None, "us"),
+    ("€50K–60K a year", "us"),
 ])
 def test_salary_text_without_unit_currency_or_market_is_ignored(text, country):
     assert pay_from_text(text, country) is None
@@ -252,13 +256,16 @@ def test_google_jobs_parses_listings_from_job_sites():
             google_item(), google_item(job_id="x2", location="Austin, MN"),
             google_item(job_id="x3", detected_extensions={"posted_at": "2 months ago"}),
             google_item(job_id="x4", detected_extensions={}),
+            google_item(job_id="x6", location="Anywhere"),
             google_item(job_id="x5", title="Sales Manager"),
         ], "serpapi_pagination": {"next_page_token": "token-2"}})
 
     with httpx.Client(transport=httpx.MockTransport(handle)) as client:
         page = GoogleJobs(client, "key").search(query(), PLACES["4671654"], now=now)
-    assert len(page.postings) == 1 and page.skipped == 1 and page.next_page == "token-2"
-    found = page.postings[0]
+    assert len(page.postings) == 2 and page.skipped == 0 and page.next_page == "token-2"
+    undated = next(p for p in page.postings if p.undated)
+    assert undated.created == now and not undated.date_estimated
+    found = next(p for p in page.postings if not p.undated)
     assert found.via == "LinkedIn" and found.date_estimated and found.created == now - timedelta(days=2)
     assert found.url == "https://www.linkedin.com/jobs/view/1"
     assert found.pay.minimum == 120_000 and found.source == "Google Jobs"

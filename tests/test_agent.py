@@ -111,6 +111,23 @@ def test_web_search_is_bound_only_when_configured_and_budgeted():
     assert values["result"].evidence[0].source == "Google Jobs"
 
 
+def test_unused_web_search_is_added_after_a_thin_first_round():
+    class Web:
+        def search(self, query, place, token=None, now=None):
+            return JobPage(query=query, postings=[posting(200 + i, source="Google Jobs") for i in range(20)],
+                           boards_checked=["Google Jobs"])
+
+    boards_only = [("search_company_boards", {"title": "Data analyst", "max_age_days": 30})]
+    model = FakeModel(structured={"PlanDraft": {"title_variants": [], "use_web_search": True, "rationale": "x"}},
+                      tool_rounds=[boards_only, [("search_company_boards", {"title": "Data analyst",
+                                                                             "max_age_days": 60})]])
+    graph, _ = start(fake_deps(model, FakeBoards([]), Web()))
+    values = resume(graph)
+    web = [call for call in values["calls"] if call.tool == "search_web_jobs"]
+    assert len(web) == 1 and web[0].round == 1 and web[0].chosen_by == "fallback"
+    assert values["result"].matched == 20
+
+
 def test_failed_sources_stop_the_run_and_a_retry_resumes_from_the_saved_point(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test")
     boards = FakeBoards([posting(i) for i in range(20)], fail="HTTP 429")

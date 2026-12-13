@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from intake import Request, clarify, rule_questions
 from jobs import (GENERIC_WORDS, Ashby, GoogleJobs, Greenhouse, JobPage, JobPosting, JobQuery, JobsError, Lever,
-                  PayRange, search_boards, title_matches, tokens)
+                  PayRange, search_boards, serpapi_key, title_matches, tokens)
 from locations import PLACES, normalise, resolve_exact
 from market_brief import BatchResult, MarketBrief, RunFacts, build_brief, extract_batch, redact
 
@@ -90,6 +90,7 @@ class Evidence(BaseModel):
     via: str | None = None
     published: datetime
     date_estimated: bool = False
+    undated: bool = False
     url: str
     pay: PayRange | None = None
 
@@ -150,7 +151,7 @@ def default_model():
 
 
 def default_web(client):
-    key = os.getenv("SERPAPI_API_KEY", "").strip()
+    key = serpapi_key()
     return GoogleJobs(client, key) if key else None
 
 
@@ -356,9 +357,11 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                 response = model.bind_tools(tools, tool_choice="required").invoke([
                     ("system", "You choose job-search tool calls for a hiring market brief. Use only approved titles. "
                      "Never set max_age_days above the plan window. The location is fixed by the tools. Do not repeat "
-                     f"a call already made. Make at most {MAX_CALLS_PER_ROUND} calls this round. Use web search for "
-                     "non-technology roles or when company boards return few results; it has limited quota. "
-                     "Prefer calls likely to add new postings."),
+                     f"a call already made. Make two to {MAX_CALLS_PER_ROUND} calls this round, in parallel. Company "
+                     "boards cover about 60 technology employers only. If search_web_jobs is available, call it in the "
+                     "first round for the main title, and again for other titles or the next page whenever earlier "
+                     "calls added few new postings. Web search has limited quota, so do not repeat it once enough "
+                     "postings are found."),
                     ("human", json.dumps({
                         "role": state["request"].role, "location": state["request"].location,
                         "approved_titles": current.titles, "plan_window_days": current.window_days,
@@ -373,10 +376,17 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
             except (APIConnectionError, APIStatusError, ValueError, TypeError):
                 proposed = []
         accepted, rejected = check_calls(proposed, state, round_)
+        pending = [{**call, "chosen_by": chosen_by} for call in accepted]
         if not accepted:
-            chosen_by = "fallback"
             accepted, _ = check_calls(fallback_calls(state), state, round_)
-        return {"pending": [{**call, "chosen_by": chosen_by} for call in accepted], "calls": rejected}
+            pending = [{**call, "chosen_by": "fallback"} for call in accepted]
+        web_unused = not any(call.tool == "search_web_jobs" and not call.error for call in calls)
+        if (current.web_search and round_ >= 1 and web_unused and found < current.minimum
+                and not any(call["name"] == "search_web_jobs" for call in pending)):
+            guard, _ = check_calls([{"name": "search_web_jobs", "args": {"title": current.titles[0], "page": 1}}],
+                                   state, round_)
+            pending += [{**call, "chosen_by": "fallback"} for call in guard]
+        return {"pending": pending, "calls": rejected}
 
     def check_calls(proposed, state, round_):
         current = state["plan"]
@@ -514,7 +524,8 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
             ("system", "Too few job ads were found. Choose one way to broaden the search without changing the "
              "location, profession or seniority: widen_window (set window_days between the current window and 90) "
              "or add_titles (one or two alternative titles employers use for the same job, each sharing a key word "
-             "with the role). Give a one-sentence reason."),
+             "with the role). Web search mostly returns recent ads, so widening the window mainly helps company "
+             "boards; when web search found most ads, prefer add_titles. Give a one-sentence reason."),
             ("human", json.dumps({"role": request.role, "location": request.location, "titles": current.titles,
                                   "window_days": current.window_days, "relevant_postings": found,
                                   "minimum": current.minimum,
@@ -582,7 +593,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
             window_days=current.window_days, matched=len(postings), checked=boards, board_errors=board_errors,
             detail_errors=state.get("detail_errors", 0), with_pay=sum(p.pay is not None for p in postings),
             evidence=[Evidence(title=p.title, employer=p.company, location=p.location, source=p.source, via=p.via,
-                               published=p.created, date_estimated=p.date_estimated, url=p.url, pay=p.pay)
+                               published=p.created, date_estimated=p.date_estimated, undated=p.undated, url=p.url, pay=p.pay)
                       for p in postings],
             plan=current, calls=state.get("calls", []), brief=brief)
         return {"result": result}

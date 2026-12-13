@@ -266,7 +266,7 @@ function displayResearch(data) {
     link.rel = "noopener noreferrer";
     link.textContent = (index + 1) + ". " + posting.title;
     const source = posting.source + (posting.via ? " via " + posting.via : "");
-    info.textContent = [posting.employer, posting.location, source, posting.date_estimated ? "about " + date : date]
+    info.textContent = [posting.employer, posting.location, source, posting.undated ? "date not given" : posting.date_estimated ? "about " + date : date]
       .join(" · ");
     item.append(link, info);
     evidenceList.append(item);
