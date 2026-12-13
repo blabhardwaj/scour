@@ -40,7 +40,8 @@ def owned_requests(scout_id, run_id, other_id, pause_id):
 
 OPEN = {("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/logout")}
 LISTS = {("GET", "/api/v1/scouts"), ("POST", "/api/v1/scouts"), ("GET", "/api/v1/inbox"),
-         ("GET", "/api/v1/health/sources"), ("GET", "/api/v1/me"), ("PATCH", "/api/v1/me")}
+         ("GET", "/api/v1/health/sources"), ("GET", "/api/v1/me"), ("PATCH", "/api/v1/me"),
+         ("GET", "/api/v1/places")}
 
 
 def v1_routes(client):
@@ -88,6 +89,10 @@ def test_scouts_list_detail_and_edit(tmp_path, monkeypatch):
         assert summary["ads"] == brief["matched_postings"] and summary["outlook"] == brief["hiring_outlook"]
         assert summary["pay_band"] == brief["pay_band"] and summary["last_run"] == run["finished"]
         assert listed[0]["latest_run"]["needs_input"] is True
+        assert listed[1]["history"] == [brief["matched_postings"]] and listed[0]["history"] == []
+        assert "model" in listed[1]["ribbon"] and set(listed[1]["ribbon"]) <= {"model", "rule", "user", "blocked"}
+        assert summary["pay_reported"] == brief["pay_reported"] and summary["finished"] == run["finished"]
+        assert client.get("/api/v1/places?q=Bengaluru").json()[0]["label"] == "Bengaluru, Karnataka, India"
         assert [item["role"] for item in client.get("/api/v1/scouts?status=needs_input").json()] == ["Engineer"]
         assert [item["role"] for item in client.get("/api/v1/scouts?q=analyst").json()] == ["Data analyst"]
         assert client.get("/api/v1/scouts?status=maybe").status_code == 422

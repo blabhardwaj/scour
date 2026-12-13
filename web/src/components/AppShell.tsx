@@ -1,5 +1,5 @@
 import { Activity, Globe, Inbox, ListFilter, Search } from "lucide-react";
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useNavigate } from "react-router";
 import type { Me } from "@/api/hooks";
 import { cn } from "@/lib/cn";
 import { Logo } from "./Logo";
@@ -16,6 +16,7 @@ function initials(name: string) {
 }
 
 export function AppShell({ me, title }: { me: Me; title: string }) {
+  const navigate = useNavigate();
   return (
     <div className="flex h-screen overflow-hidden">
       <nav aria-label="Main" className="flex w-[68px] shrink-0 flex-col items-center gap-1 border-r border-hairline bg-white py-3">
@@ -36,12 +37,18 @@ export function AppShell({ me, title }: { me: Me; title: string }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-4 border-b border-hairline bg-white px-4 sm:px-7">
           <span className="truncate font-medium">{title}</span>
-          <label className="ml-auto hidden h-9 w-full max-w-[400px] items-center gap-2 rounded-lg border border-line px-3 text-muted sm:flex">
+          <form role="search" className="ml-auto hidden w-full max-w-[400px] sm:block" onSubmit={(event) => {
+            event.preventDefault();
+            const input = event.currentTarget.elements.namedItem("role") as HTMLInputElement;
+            if (input.value.trim()) navigate("/", { state: { role: input.value.trim() } });
+            input.value = "";
+          }}>
+          <label className="flex h-9 w-full items-center gap-2 rounded-lg border border-line px-3 text-muted">
             <Search size={14} aria-hidden="true" />
-            <input aria-label="Scout a role" placeholder="Scout a role… e.g. “data analyst in Pune, remote”"
+            <input name="role" aria-label="Scout a role" placeholder="Scout a role… e.g. “data analyst in Pune, remote”"
                    className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted" />
-            <kbd className="num text-[10px]">Ctrl K</kbd>
-          </label>
+            </label>
+          </form>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto px-4 py-8 sm:px-7">
           <Outlet />

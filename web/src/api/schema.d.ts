@@ -91,6 +91,23 @@ export interface paths {
         patch: operations["patch_scout_api_v1_scouts__scout_id__patch"];
         trace?: never;
     };
+    "/api/v1/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Places */
+        get: operations["places_api_v1_places_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scouts/{scout_id}/runs": {
         parameters: {
             query?: never;
@@ -520,10 +537,60 @@ export interface components {
             /** Place Id */
             place_id?: string | null;
         };
+        /** FailedRunOut */
+        FailedRunOut: {
+            /** Id */
+            id: string;
+            /** Scout Id */
+            scout_id: string;
+            /** Number */
+            number: number;
+            /** Status */
+            status: string;
+            /** Trigger */
+            trigger: string;
+            /** Plan */
+            plan: {
+                [key: string]: unknown;
+            } | null;
+            /** Created */
+            created: string;
+            /** Started */
+            started: string | null;
+            /** Finished */
+            finished: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Role */
+            role: string;
+            /** Location Label */
+            location_label: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HealthOut */
+        HealthOut: {
+            /** Sources */
+            sources: components["schemas"]["SourceOut"][];
+            /** Serpapi Searches This Month */
+            serpapi_searches_this_month: number;
+            /** Serpapi Monthly Limit */
+            serpapi_monthly_limit: number;
+            /** Groq Tokens Today */
+            groq_tokens_today: number;
+            /** Failed Runs */
+            failed_runs: components["schemas"]["FailedRunOut"][];
+        };
+        /** InboxItem */
+        InboxItem: {
+            run: components["schemas"]["RunOut"];
+            scout: components["schemas"]["ScoutOut"];
+            pause: components["schemas"]["PauseOut"] | null;
         };
         /** Login */
         Login: {
@@ -547,6 +614,52 @@ export interface components {
             email: string;
             /** Require Plan Approval */
             require_plan_approval: boolean;
+        };
+        /** PauseOut */
+        PauseOut: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "clarify" | "plan";
+            /** Questions */
+            questions?: {
+                [key: string]: string;
+            } | null;
+            /** Plan */
+            plan?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** PayBandOut */
+        PayBandOut: {
+            /** Currency */
+            currency: string;
+            /** Interval */
+            interval: string;
+            /** Count */
+            count: number;
+            /** Median */
+            median: number;
+            /** Lower */
+            lower: number;
+            /** Upper */
+            upper: number;
+            /** Confidence */
+            confidence: string;
+            /** Evidence */
+            evidence: number[];
+        };
+        /** PlaceOut */
+        PlaceOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Kind */
+            kind: string;
         };
         /** PlanEdit */
         PlanEdit: {
@@ -590,6 +703,64 @@ export interface components {
             /** From Suggestion */
             from_suggestion?: ("add_title_variant" | "widen_window" | "enable_web_search" | "drop_preference" | "pay_rarely_disclosed") | null;
         };
+        /** RunOut */
+        RunOut: {
+            /** Id */
+            id: string;
+            /** Scout Id */
+            scout_id: string;
+            /** Number */
+            number: number;
+            /** Status */
+            status: string;
+            /** Trigger */
+            trigger: string;
+            /** Plan */
+            plan: {
+                [key: string]: unknown;
+            } | null;
+            /** Created */
+            created: string;
+            /** Started */
+            started: string | null;
+            /** Finished */
+            finished: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+        };
+        /** RunSummaryOut */
+        RunSummaryOut: {
+            /** Id */
+            id: string;
+            /** Number */
+            number: number;
+            /** Status */
+            status: string;
+            /** Needs Input */
+            needs_input: boolean;
+            /** Outlook */
+            outlook: string | null;
+            /** Outlook Confidence */
+            outlook_confidence: string | null;
+            /** Ads */
+            ads: number | null;
+            pay_band: components["schemas"]["PayBandOut"] | null;
+            /** Pay Reported */
+            pay_reported: number | null;
+            /** Last Run */
+            last_run: string;
+            /** Started */
+            started: string | null;
+            /** Finished */
+            finished: string | null;
+        };
+        /** ScoutCreated */
+        ScoutCreated: {
+            scout: components["schemas"]["ScoutOut"];
+            run: components["schemas"]["RunOut"] | null;
+        };
         /** ScoutIn */
         ScoutIn: {
             /** Role */
@@ -609,6 +780,61 @@ export interface components {
              * @default true
              */
             run: boolean;
+        };
+        /** ScoutListItem */
+        ScoutListItem: {
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
+            /** Location Label */
+            location_label: string;
+            /** Place Id */
+            place_id: string | null;
+            /** Seniority */
+            seniority: string | null;
+            /** Work Mode */
+            work_mode: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Archived */
+            archived: boolean;
+            /** Schedule */
+            schedule: string | null;
+            /** Created */
+            created: string;
+            /** Updated */
+            updated: string;
+            latest_run: components["schemas"]["RunSummaryOut"] | null;
+            /** Ribbon */
+            ribbon: ("model" | "rule" | "user" | "blocked")[];
+            /** History */
+            history: number[];
+        };
+        /** ScoutOut */
+        ScoutOut: {
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
+            /** Location Label */
+            location_label: string;
+            /** Place Id */
+            place_id: string | null;
+            /** Seniority */
+            seniority: string | null;
+            /** Work Mode */
+            work_mode: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Archived */
+            archived: boolean;
+            /** Schedule */
+            schedule: string | null;
+            /** Created */
+            created: string;
+            /** Updated */
+            updated: string;
         };
         /** ScoutPatch */
         ScoutPatch: {
@@ -640,6 +866,19 @@ export interface components {
         SignedOut: {
             /** Signed Out */
             signed_out: boolean;
+        };
+        /** SourceOut */
+        SourceOut: {
+            /** Source */
+            source: string;
+            /** Board */
+            board: string;
+            /** Last Ok */
+            last_ok: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Last Checked */
+            last_checked: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -767,7 +1006,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScoutListItem"][];
                 };
             };
             /** @description Validation Error */
@@ -800,7 +1039,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScoutCreated"];
                 };
             };
             /** @description Validation Error */
@@ -867,6 +1106,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    places_api_v1_places_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceOut"][];
                 };
             };
             /** @description Validation Error */
@@ -1310,7 +1580,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["InboxItem"][];
                 };
             };
         };
@@ -1330,7 +1600,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["HealthOut"];
                 };
             };
         };

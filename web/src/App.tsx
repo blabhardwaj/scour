@@ -26,6 +26,7 @@ export function App() {
         <Route path="inbox" element={<Placeholder title="Inbox" />} />
         <Route path="runs" element={<Placeholder title="Runs" />} />
         <Route path="sources" element={<Placeholder title="Sources" />} />
+        <Route path="scouts/:id" element={<Placeholder title="Scout" />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Placeholder title="Page not found" />} />
       </Route>

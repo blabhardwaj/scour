@@ -1,6 +1,6 @@
 import asyncio
 import json
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
 from datetime import datetime, timedelta, timezone
@@ -10,7 +10,9 @@ from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
+from scour.agent.graph import WEB_MONTHLY_STOP
 from scour.agent.intake import Request
+from scour.places import suggest
 from scour.analysis.suggestions import SuggestionKey
 from scour.api.auth import Login, Registration, login_account, logout_account, register_account, session_user
 from scour.db.models import RUN_STATUSES, Brief, Claim, Posting, Run, Scout, SourceStatus, Step, Usage, User
@@ -38,6 +40,111 @@ class RunIn(BaseModel):
     web_search: bool | None = None
     drop_preference: Literal["seniority", "work_mode"] | None = None
     from_suggestion: SuggestionKey | None = None
+
+
+class ScoutOut(BaseModel):
+    id: str
+    role: str
+    location_label: str
+    place_id: str | None
+    seniority: str | None
+    work_mode: str | None
+    currency: str | None
+    archived: bool
+    schedule: str | None
+    created: str
+    updated: str
+
+
+class PayBandOut(BaseModel):
+    currency: str
+    interval: str
+    count: int
+    median: float
+    lower: float
+    upper: float
+    confidence: str
+    evidence: list[int]
+
+
+class RunSummaryOut(BaseModel):
+    id: str
+    number: int
+    status: str
+    needs_input: bool
+    outlook: str | None
+    outlook_confidence: str | None
+    ads: int | None
+    pay_band: PayBandOut | None
+    pay_reported: int | None
+    last_run: str
+    started: str | None
+    finished: str | None
+
+
+class ScoutListItem(ScoutOut):
+    latest_run: RunSummaryOut | None
+    ribbon: list[Literal["model", "rule", "user", "blocked"]]
+    history: list[int]
+
+
+class RunOut(BaseModel):
+    id: str
+    scout_id: str
+    number: int
+    status: str
+    trigger: str
+    plan: dict[str, Any] | None
+    created: str
+    started: str | None
+    finished: str | None
+    error_code: str | None
+    error_message: str | None
+
+
+class ScoutCreated(BaseModel):
+    scout: ScoutOut
+    run: RunOut | None
+
+
+class PauseOut(BaseModel):
+    id: str
+    kind: Literal["clarify", "plan"]
+    questions: dict[str, str] | None = None
+    plan: dict[str, Any] | None = None
+
+
+class InboxItem(BaseModel):
+    run: RunOut
+    scout: ScoutOut
+    pause: PauseOut | None
+
+
+class SourceOut(BaseModel):
+    source: str
+    board: str
+    last_ok: str | None
+    last_error: str | None
+    last_checked: str
+
+
+class FailedRunOut(RunOut):
+    role: str
+    location_label: str
+
+
+class HealthOut(BaseModel):
+    sources: list[SourceOut]
+    serpapi_searches_this_month: int
+    serpapi_monthly_limit: int
+    groq_tokens_today: int
+    failed_runs: list[FailedRunOut]
+
+
+class PlaceOut(BaseModel):
+    id: str
+    label: str
+    kind: str
 
 
 class MeOut(BaseModel):
@@ -124,10 +231,38 @@ def run_summary(run, brief):
     return {"id": run.id, "number": run.number, "status": run.status, "needs_input": run.status == "needs_input",
             "outlook": found.get("hiring_outlook"), "outlook_confidence": found.get("outlook_confidence"),
             "ads": found.get("matched_postings"), "pay_band": found.get("pay_band"),
-            "last_run": run.finished or run.started or run.created}
+            "pay_reported": found.get("pay_reported"), "last_run": run.finished or run.started or run.created,
+            "started": run.started, "finished": run.finished}
 
 
-@router.get("/scouts")
+RIBBON_LIMIT = 24
+HISTORY_LIMIT = 8
+
+
+def ribbons(session, run_ids):
+    found = {run_id: [] for run_id in run_ids}
+    rows = session.execute(select(Step.run_id, Step.actor, Step.status).where(Step.run_id.in_(run_ids))
+                           .order_by(Step.run_id, Step.seq)).all()
+    for run_id, actor, status in rows:
+        if status == "rejected":
+            found[run_id].append("blocked")
+        elif actor in ("model", "rule", "user"):
+            found[run_id].append(actor)
+    return {run_id: marks[-RIBBON_LIMIT:] for run_id, marks in found.items()}
+
+
+def histories(session, scout_ids):
+    found = {scout_id: [] for scout_id in scout_ids}
+    rows = session.execute(select(Run.scout_id, Brief.brief).join(Brief, Brief.run_id == Run.id)
+                           .where(Run.scout_id.in_(scout_ids), Run.status == "done").order_by(Run.number)).all()
+    for scout_id, brief in rows:
+        ads = ((brief or {}).get("brief") or {}).get("matched_postings")
+        if isinstance(ads, int):
+            found[scout_id].append(ads)
+    return {scout_id: ads[-HISTORY_LIMIT:] for scout_id, ads in found.items()}
+
+
+@router.get("/scouts", response_model=list[ScoutListItem])
 def list_scouts(request: HTTPRequest, status: str | None = None, q: str | None = None, user=Depends(session_user)):
     if status and status not in RUN_STATUSES + ("archived",):
         raise HTTPException(422, "Unknown status.")
@@ -138,7 +273,11 @@ def list_scouts(request: HTTPRequest, status: str | None = None, q: str | None =
             query = query.where(Scout.role.ilike(pattern) | Scout.location_label.ilike(pattern))
         scouts = session.scalars(query.order_by(Scout.updated.desc())).all()
         latest = latest_runs(session, [scout.id for scout in scouts])
-    items = [{**scout_out(scout), "latest_run": latest.get(scout.id)} for scout in scouts]
+        marks = ribbons(session, [summary["id"] for summary in latest.values()])
+        history = histories(session, [scout.id for scout in scouts])
+    items = [{**scout_out(scout), "latest_run": latest.get(scout.id),
+              "ribbon": marks.get((latest.get(scout.id) or {}).get("id"), []), "history": history[scout.id]}
+             for scout in scouts]
     if status and status != "archived":
         items = [item for item in items if (item["latest_run"] or {}).get("status") == status]
     return items
@@ -170,7 +309,12 @@ def patch_scout(scout_id: str, payload: ScoutPatch, request: HTTPRequest, user=D
         return scout_out(scout)
 
 
-@router.post("/scouts", status_code=201)
+@router.get("/places", response_model=list[PlaceOut])
+def places(q: str = Query(min_length=1, max_length=120), user=Depends(session_user)):
+    return suggest(q)
+
+
+@router.post("/scouts", status_code=201, response_model=ScoutCreated)
 def create_scout(payload: ScoutIn, request: HTTPRequest, user=Depends(session_user)):
     stamp = now()
     with request.app.state.sessions.begin() as session:
@@ -433,7 +577,7 @@ def brief_markdown(run_id: str, request: HTTPRequest, user=Depends(session_user)
                                  headers={"Content-Disposition": f'attachment; filename="scour-{run_id}.md"'})
 
 
-@router.get("/inbox")
+@router.get("/inbox", response_model=list[InboxItem])
 def inbox(request: HTTPRequest, user=Depends(session_user)):
     runs = request.app.state.runs
     with request.app.state.sessions() as session:
@@ -443,7 +587,7 @@ def inbox(request: HTTPRequest, user=Depends(session_user)):
         return [{"run": run_out(run), "scout": scout_out(scout), "pause": runs.pause(run)} for run, scout in rows]
 
 
-@router.get("/health/sources")
+@router.get("/health/sources", response_model=HealthOut)
 def health_sources(request: HTTPRequest, user=Depends(session_user)):
     sessions = request.app.state.sessions
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -458,6 +602,7 @@ def health_sources(request: HTTPRequest, user=Depends(session_user)):
         return {"sources": [{key: getattr(row, key) for key in ("source", "board", "last_ok", "last_error",
                                                                 "last_checked")} for row in sources],
                 "serpapi_searches_this_month": web_searches_this_month(sessions),
+                "serpapi_monthly_limit": WEB_MONTHLY_STOP,
                 "groq_tokens_today": tokens,
                 "failed_runs": [{**run_out(run), "role": scout.role, "location_label": scout.location_label}
                                 for run, scout in failed]}
