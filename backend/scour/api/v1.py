@@ -225,8 +225,8 @@ def step_out(step):
                                                  "web_searches")}
 
 
-POSTING_FIELDS = ("id", "provider_id", "source", "via", "url", "title", "company", "location", "created",
-                  "date_estimated", "undated", "pay", "work_mode", "seniority", "fate", "fate_reason", "duplicate_of",
+POSTING_FIELDS = ("id", "provider_id", "source", "via", "url", "title", "title_group", "company", "location",
+                  "created", "date_estimated", "undated", "pay", "work_mode", "seniority", "fate", "fate_reason", "duplicate_of",
                   "found_by_step")
 
 

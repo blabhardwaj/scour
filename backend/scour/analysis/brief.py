@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from scour.agent.llm import structured
 from scour.analysis.claims import Claim, ClaimBook, Confidence
+from scour.analysis.titles import group_titles
 
 Outlook = Literal["Favourable", "Competitive", "Hard to fill"]
 SKILL_ALIASES = {
@@ -111,6 +112,8 @@ class MarketBrief(BaseModel):
     notes: list[str]
     clarifications: list[dict[str, str]] = Field(default_factory=list)
     clarification_questions: list[dict[str, str]] = Field(default_factory=list)
+    title_groups: list[Finding] = Field(default_factory=list)
+    seniority: dict[str, int] = Field(default_factory=dict)
     claims: list[Claim] = Field(default_factory=list)
     claim_keys: dict[str, str] = Field(default_factory=dict)
 
@@ -314,16 +317,29 @@ def claims_for(postings, facts, batches, analysed, ids, now):
             denominator=count, formula=f"Ads from {name} ÷ ads kept",
             confidence=confidence(len(indices), count, partial=partial),
             confidence_reason=share_reason(len(indices), count, partial), caveats=caveats, posting_ids=refs(indices)))
-    titles = defaultdict(list)
-    for i, job in enumerate(postings, 1):
-        titles[job.title].append(i)
-    if titles:
-        title, indices = min(titles.items(), key=lambda item: (-len(item[1]), item[0]))
-        book.add("title.recommended", label="Title to advertise", value=title, unit="title",
-                 numerator=len(indices), denominator=count, formula="Most common exact title among kept ads",
+    groups, seniority = group_titles([job.title for job in postings])
+    group_keys = []
+    for name, indices in groups[:5]:
+        variants = sorted({postings[i - 1].title for i in indices})
+        group_keys.append(book.add(
+            book.unique("title.group", name), label=name, value=len(indices), unit="ads", numerator=len(indices),
+            denominator=count, formula=f"Ads whose title reduces to '{name}' ÷ ads kept",
+            confidence=confidence(len(indices), count, partial=partial),
+            confidence_reason=share_reason(len(indices), count, partial),
+            caveats=caveats + [f"{len(variants)} title variants, for example " + "; ".join(variants[:3])],
+            posting_ids=refs(indices)))
+    if groups:
+        name, indices = groups[0]
+        book.add("title.recommended", label="Title to advertise", value=name, unit="title",
+                 numerator=len(indices), denominator=count,
+                 formula="Largest title group after removing seniority, levels and team names",
                  confidence=confidence(len(indices), count, partial=partial),
                  confidence_reason=share_reason(len(indices), count, partial), caveats=caveats,
                  posting_ids=refs(indices))
+    book.add("title.seniority", label="Seniority named in titles", value=dict(sorted(seniority.items())),
+             unit="ads", denominator=count, formula="Ads whose title names each seniority level",
+             confidence=confidence(count, count, partial=partial), confidence_reason=level_reason(count, partial),
+             caveats=caveats + ["Titles without a seniority word are not counted"])
     paid = [i for i, job in enumerate(postings, 1) if job.pay is not None]
     rate = round(100 * len(paid) / count) if count else 0
     book.add("pay.disclosed_share", label="Ads that disclose pay", value=rate, unit="%", numerator=len(paid),
@@ -375,14 +391,14 @@ def claims_for(postings, facts, batches, analysed, ids, now):
         "employers. Otherwise Competitive."), confidence=outlook_confidence, confidence_reason=(
         "Low when under 10 ads, a source failed or the search was broadened; Medium needs 25 ads and 5 employers"),
         caveats=caveats + list(facts.broadened), posting_ids=refs(everything))
-    return book, rule_reason, employer_keys, skill_keys, band
+    return book, rule_reason, employer_keys, skill_keys, group_keys, band
 
 
 def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], analysed, model=None, now=None,
                 meter=None, ids=None):
     now = now or datetime.now().astimezone()
     ids = ids or [str(i) for i in range(1, len(postings) + 1)]
-    book, rule_reason, employer_keys, skill_keys, band = claims_for(postings, facts, batches, analysed, ids, now)
+    book, rule_reason, employer_keys, skill_keys, group_keys, band = claims_for(postings, facts, batches, analysed, ids, now)
     claims = book.claims
 
     def value(key):
@@ -452,6 +468,8 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
             "hiring_outlook": "outlook", "outlook_confidence": "outlook"}
     keys |= {f"top_employers.{i}.count": key for i, key in enumerate(employer_keys)}
     keys |= {f"skills.{i}.count": key for i, key in enumerate(skill_keys)}
+    keys |= {f"title_groups.{i}.count": key for i, key in enumerate(group_keys)}
+    keys |= {f"seniority.{level}": "title.seniority" for level in value("title.seniority")}
     if band:
         keys |= {f"pay_band.{field}": "pay.band" for field in ("count", "median", "lower", "upper")}
     if "title.recommended" in claims:
@@ -465,7 +483,8 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
         outlook_confidence=claims["outlook"].confidence, outlook_reason=text.outlook_reason, summary=text.summary,
         written_by=author, recommended_title=value("title.recommended") if "title.recommended" in claims else None,
         recommended_pay=describe_band(band), recommended_skills=[skill.label for skill in skills[:3]],
-        boards=facts.sources, notes=notes, claims=list(claims.values()), claim_keys=keys,
+        boards=facts.sources, notes=notes, title_groups=[finding(key) for key in group_keys],
+        seniority=value("title.seniority"), claims=list(claims.values()), claim_keys=keys,
     )
 
 
@@ -503,6 +522,7 @@ def markdown(brief, evidence):
         lines.append("No skills could be verified in the excerpts.")
     lines.extend(["", "## Recommendations", "",
                   f"- Suggested title · {safe(brief.recommended_title or 'Insufficient evidence')}",
+                  f"- Title groups · {safe(', '.join(f'{item.label} ({item.count})' for item in brief.title_groups) or 'None')}",
                   f"- Salary band · {safe(brief.recommended_pay)}",
                   f"- Lead with · {safe(', '.join(brief.recommended_skills) or 'Insufficient evidence')}",
                   "", "## Run notes", "",

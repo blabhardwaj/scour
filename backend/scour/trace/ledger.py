@@ -2,6 +2,7 @@ from datetime import timedelta
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from scour.sources import FATES, tokens, title_matches
+from scour.analysis.titles import group_key
 
 SENIORITY_WORDS = {"lead": {"lead", "principal", "staff", "head"}, "senior": {"senior", "sr", "iii"},
                    "entry": {"junior", "jr", "intern", "graduate", "trainee", "entry", "fresher"}}
@@ -44,7 +45,8 @@ def ledger_id(run_id, provider_id):
 
 def posting_row(posting, fate, reason=None, step=None, duplicate_of=None):
     return {"provider_id": posting.id, "source": posting.source, "via": posting.via, "url": posting.url,
-            "title": posting.title, "company": posting.company, "location": posting.location,
+            "title": posting.title, "title_group": group_key(posting.title), "company": posting.company,
+            "location": posting.location,
             "created": posting.created.isoformat(), "date_estimated": posting.date_estimated,
             "undated": posting.undated, "snippet": posting.snippet,
             "pay": posting.pay.model_dump() if posting.pay else None, "work_mode": work_mode_of(posting),
