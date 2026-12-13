@@ -597,8 +597,8 @@ def markdown(brief, evidence):
                  for item in brief.top_employers)
     lines.extend(["", "## Pay", ""])
     if band := brief.pay_band:
-        lines.append(f"{band.currency} {band.lower:,.2f}–{band.upper:,.2f} per {PERIOD_WORDS[band.interval]} "
-                     f"(median {band.median:,.2f}, {band.count} listings, {band.confidence} confidence). "
+        lines.append(f"{band.currency} {math.floor(band.lower):,}–{math.ceil(band.upper):,} per {PERIOD_WORDS[band.interval]} "
+                     f"(median {band.median:,.0f}, {band.count} listings, {band.confidence} confidence). "
                      f"Evidence {references(band.evidence)}.")
     else:
         lines.append(f"{brief.pay_reported} of {brief.matched_postings} postings disclosed pay. "

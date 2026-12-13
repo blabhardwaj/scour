@@ -40,7 +40,7 @@ def test_pay_band_uses_one_currency_and_period():
     evidence = [SimpleNamespace(title=j.title, employer=j.company, location=j.location, source=j.source, via=None,
                                 published=j.created, date_estimated=False, undated=False, url=j.url) for j in postings]
     export = markdown(brief, evidence)
-    assert "90,000.00–110,000.00 per year" in export
+    assert "90,000–110,000 per year (median 100,000" in export
     assert "[5](#posting-5)" in export and 'id="posting-5"' in export
 
 
