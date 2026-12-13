@@ -11,6 +11,7 @@ from groq import APIConnectionError, APIStatusError
 from pydantic import BaseModel, ConfigDict, Field
 
 from scour.agent.llm import structured
+from scour.analysis.channels import COMPANY_SITE, channel_of
 from scour.analysis.claims import Claim, ClaimBook, Confidence
 from scour.analysis.skills import canonical, found_in
 from scour.analysis.titles import group_titles
@@ -113,6 +114,7 @@ class MarketBrief(BaseModel):
     clarifications: list[dict[str, str]] = Field(default_factory=list)
     clarification_questions: list[dict[str, str]] = Field(default_factory=list)
     title_groups: list[Finding] = Field(default_factory=list)
+    channels: list[Finding] = Field(default_factory=list)
     seniority: dict[str, int] = Field(default_factory=dict)
     claims: list[Claim] = Field(default_factory=list)
     claim_keys: dict[str, str] = Field(default_factory=dict)
@@ -404,6 +406,19 @@ def claims_for(postings, facts, batches, analysed, ids, now):
         "employers. Otherwise Competitive."), confidence=outlook_confidence, confidence_reason=(
         "Low when under 10 ads, a source failed or the search was broadened; Medium needs 25 ads and 5 employers"),
         caveats=caveats + list(facts.broadened), posting_ids=refs(everything))
+    channels = defaultdict(list)
+    for i, job in enumerate(postings, 1):
+        channels[channel_of(job)].append(i)
+    channel_keys = []
+    for name, indices in sorted(channels.items(), key=lambda item: (-len(item[1]), item[0])):
+        share = round(100 * len(indices) / count)
+        channel_keys.append(book.add(
+            book.unique("channel", name), label=name, value=len(indices), unit="ads", numerator=len(indices),
+            denominator=count, formula=f"Ads listed on {name} ÷ ads kept ({share}%)",
+            confidence=confidence(count, count, partial=partial), confidence_reason=level_reason(count, partial),
+            caveats=caveats + (["Employer boards (Ashby, Greenhouse, Lever) count as the company site"]
+                               if name == COMPANY_SITE else ["Google Jobs shows one listing site per ad"]),
+            posting_ids=refs(indices)))
     if paid and not band:
         figures = [{"posting_id": ids[i - 1], "currency": job.pay.currency, "interval": job.pay.interval,
                     "minimum": job.pay.minimum, "maximum": job.pay.maximum}
@@ -413,14 +428,14 @@ def claims_for(postings, facts, batches, analysed, ids, now):
                  confidence="Low", confidence_reason=f"{len(paid)} figures; a band needs 5 in one currency and period",
                  caveats=caveats + ["Too few for a band", "Ranges are as posted, not converted"],
                  posting_ids=refs(paid[:PAY_VALUES_LIMIT]))
-    return book, rule_reason, employer_keys, skill_keys, group_keys, band
+    return book, rule_reason, employer_keys, skill_keys, group_keys, channel_keys, band
 
 
 def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], analysed, model=None, now=None,
                 meter=None, ids=None):
     now = now or datetime.now().astimezone()
     ids = ids or [str(i) for i in range(1, len(postings) + 1)]
-    book, rule_reason, employer_keys, skill_keys, group_keys, band = claims_for(postings, facts, batches, analysed, ids, now)
+    book, rule_reason, employer_keys, skill_keys, group_keys, channel_keys, band = claims_for(postings, facts, batches, analysed, ids, now)
     claims = book.claims
 
     def value(key):
@@ -499,6 +514,7 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
     keys |= {f"top_employers.{i}.count": key for i, key in enumerate(employer_keys)}
     keys |= {f"skills.{i}.count": key for i, key in enumerate(skill_keys)}
     keys |= {f"title_groups.{i}.count": key for i, key in enumerate(group_keys)}
+    keys |= {f"channels.{i}.count": key for i, key in enumerate(channel_keys)}
     keys |= {f"seniority.{level}": "title.seniority" for level in value("title.seniority")}
     if band:
         keys |= {f"pay_band.{field}": "pay.band" for field in ("count", "median", "lower", "upper")}
@@ -518,6 +534,7 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
         "Too few for a band: " + "; ".join(describe_value(item) for item in pay_values[:3]),
         recommended_skills=[skill.label for skill in skills[:3]],
         boards=facts.sources, notes=notes, title_groups=[finding(key) for key in group_keys],
+        channels=[finding(key) for key in channel_keys],
         seniority=value("title.seniority"), claims=list(claims.values()), claim_keys=keys,
     )
 
@@ -550,6 +567,10 @@ def markdown(brief, evidence):
         lines.append(f"{brief.pay_reported} of {brief.matched_postings} postings disclosed pay. "
                      "Too few comparable figures for a salary band.")
         lines.extend(f"- {safe(describe_value(item))} · {references(item.evidence)}" for item in brief.pay_values)
+    if brief.channels:
+        lines.extend(["", "## Channels", ""])
+        lines.extend(f"- {safe(item.label)} · {item.count}/{brief.matched_postings} · {references(item.evidence)}"
+                     for item in brief.channels)
     lines.extend(["", "## Skills", ""])
     lines.extend(f"- {safe(item.label)} · {item.count}/{brief.skill_postings} ({item.confidence}) · {references(item.evidence)}"
                  for item in brief.skills)
