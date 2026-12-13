@@ -1,0 +1,33 @@
+import { Navigate, Route, Routes, useLocation } from "react-router";
+import { useMe } from "@/api/hooks";
+import { AppShell } from "@/components/AppShell";
+import { Overview } from "@/pages/Overview";
+import { Placeholder } from "@/pages/Placeholder";
+import { SignIn } from "@/pages/SignIn";
+
+const TITLES: Record<string, string> = { "/": "Roles", "/inbox": "Inbox", "/runs": "Runs", "/sources": "Sources",
+  "/settings": "Settings" };
+
+function Protected() {
+  const me = useMe();
+  const location = useLocation();
+  if (me.isPending) return <p className="p-8 text-muted">Loading…</p>;
+  if (!me.data) return <Navigate to="/sign-in" replace />;
+  return <AppShell me={me.data} title={TITLES[location.pathname] ?? "scour."} />;
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/sign-in" element={<SignIn />} />
+      <Route element={<Protected />}>
+        <Route index element={<Overview />} />
+        <Route path="inbox" element={<Placeholder title="Inbox" />} />
+        <Route path="runs" element={<Placeholder title="Runs" />} />
+        <Route path="sources" element={<Placeholder title="Sources" />} />
+        <Route path="settings" element={<Placeholder title="Settings" />} />
+        <Route path="*" element={<Placeholder title="Page not found" />} />
+      </Route>
+    </Routes>
+  );
+}

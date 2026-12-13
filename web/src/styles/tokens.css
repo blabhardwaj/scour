@@ -1,0 +1,33 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@theme {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-ink: #0e1630;
+  --color-muted: #5b6478;
+  --color-hairline: #e6ecf5;
+  --color-line: #dce5f2;
+  --color-navy: #102a78;
+  --color-navy-deep: #0a1c55;
+  --color-sky: #67cfff;
+  --color-sky-tint: #eaf7ff;
+  --color-sky-text: #0b6fa8;
+  --color-hover: #f2f8ff;
+  --color-red: #d2344b;
+  --color-red-tint: #fdedef;
+  --color-green: #138a4b;
+  --color-track: #c9d6e8;
+}
+
+html, body, #root { height: 100%; }
+body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 1.5; color: var(--color-ink); background: #fff; }
+* { scrollbar-width: thin; scrollbar-color: var(--color-track) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-track); border-radius: 999px; }
+:focus-visible { outline: 2px solid var(--color-sky-text); outline-offset: 2px; }
+
+@utility section-label { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-navy); }
+@utility num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }

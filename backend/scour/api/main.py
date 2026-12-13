@@ -54,13 +54,14 @@ async def lifespan(app):
 
 app = FastAPI(title="scour.", lifespan=lifespan)
 app.include_router(v1.router)
-app.mount("/assets", StaticFiles(directory=ROOT / "web"), name="assets")
+LEGACY = ROOT / "web" / "legacy"
+DIST = ROOT / "web" / "dist"
+app.mount("/legacy/assets", StaticFiles(directory=LEGACY), name="legacy-assets")
 
 
-
-@app.get("/", include_in_schema=False)
-async def home():
-    return FileResponse(ROOT / "web" / "index.html")
+@app.get("/legacy", include_in_schema=False)
+async def legacy_home():
+    return FileResponse(LEGACY / "index.html")
 
 
 class Clarification(BaseModel):
@@ -270,3 +271,15 @@ async def research(thread_id: UUID, request: HTTPRequest, edit: PlanEdit | None 
         raise HTTPException(error.status_code, str(error), headers=headers) from None
     finally:
         active.discard(key)
+
+
+@app.get("/{path:path}", include_in_schema=False)
+async def dashboard(path: str):
+    if path.startswith("api/") or path == "api":
+        raise HTTPException(404, "Not found.")
+    if not (DIST / "index.html").is_file():
+        return FileResponse(LEGACY / "index.html")
+    target = (DIST / path).resolve()
+    if path and target.is_file() and DIST.resolve() in target.parents:
+        return FileResponse(target)
+    return FileResponse(DIST / "index.html")

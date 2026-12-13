@@ -57,9 +57,9 @@ def test_web_intake(tmp_path, monkeypatch):
     from scour.api.main import app
     credentials = {"email": "manager@example.test", "password": "test password only"}
     with TestClient(app) as client:
-        assert "Who are you hiring?" in client.get("/").text
-        assert client.get("/assets/style.css").status_code == 200
-        assert client.get("/assets/intake.js").status_code == 200
+        assert "Who are you hiring?" in client.get("/legacy").text
+        assert client.get("/legacy/assets/style.css").status_code == 200
+        assert client.get("/legacy/assets/intake.js").status_code == 200
         assert client.get("/api/intakes").status_code == 401
         registration = client.post("/api/register", json={**credentials, "name": "Hiring manager"})
         assert registration.status_code == 201
@@ -135,3 +135,21 @@ def test_web_intake(tmp_path, monkeypatch):
 
 def test_jobs_error_type_is_shared():
     assert issubclass(JobsError, Exception)
+
+
+def test_dashboard_build_is_served_with_a_page_fallback(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCOUR_DATA_DIR", str(tmp_path / "data"))
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<div id=root>dashboard</div>")
+    (dist / "assets" / "app.js").write_text("console.log(1)")
+    (tmp_path / "secret.txt").write_text("nope")
+    monkeypatch.setattr("scour.api.main.DIST", dist)
+    from scour.api.main import app
+    with TestClient(app) as client:
+        assert "dashboard" in client.get("/").text
+        assert "dashboard" in client.get("/scouts/abc").text
+        assert client.get("/assets/app.js").text == "console.log(1)"
+        assert client.get("/api/v1/nothing").status_code == 404
+        assert "nope" not in client.get("/..%2Fsecret.txt").text
+        assert "Who are you hiring?" in client.get("/legacy").text
