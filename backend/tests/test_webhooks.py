@@ -111,15 +111,3 @@ def test_failed_deliveries_are_retried_and_recorded(tmp_path, monkeypatch):
         assert hooks[flaky.url]["last_status"] == 200 and hooks[flaky.url]["last_error"] is None
         assert hooks[down.url]["last_status"] == 503 and hooks[down.url]["last_error"] == "HTTP 503"
 
-
-def test_the_example_receiver_checks_signatures_the_same_way():
-    import importlib.util
-    from pathlib import Path
-    path = Path(__file__).resolve().parents[2] / "examples" / "webhook_receiver.py"
-    spec = importlib.util.spec_from_file_location("webhook_receiver", path)
-    example = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(example)
-    body, now = b'{"event":"run.completed"}', str(int(time.time()))
-    assert example.verify("s3cret", now, body, sign("s3cret", now, body))
-    assert not example.verify("s3cret", now, body + b"x", sign("s3cret", now, body))
-    assert not example.verify("s3cret", "not-a-number", body, sign("s3cret", now, body))

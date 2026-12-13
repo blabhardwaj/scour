@@ -46,7 +46,8 @@ async def lifespan(app):
     engine.dispose()
 
 
-app = FastAPI(title="scour.", lifespan=lifespan)
+app = FastAPI(title="scour.", lifespan=lifespan, version="1",
+              description="Hiring market research API. Start with docs/API.md in the repository.")
 app.include_router(v1.router)
 DIST = ROOT / "web" / "dist"
 
