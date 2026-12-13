@@ -4,7 +4,11 @@ BOARDS = {"linkedin": "LinkedIn", "naukri": "Naukri", "indeed": "Indeed", "glass
           "foundit": "foundit", "monster": "foundit", "ziprecruiter": "ZipRecruiter", "instahyre": "Instahyre",
           "iimjobs": "iimjobs", "hirist": "hirist", "wellfound": "Wellfound", "angellist": "Wellfound",
           "shine": "Shine", "timesjobs": "TimesJobs", "dice": "Dice", "built in": "Built In", "builtin": "Built In",
-          "simplyhired": "SimplyHired", "cutshort": "Cutshort", "apna": "apna"}
+          "simplyhired": "SimplyHired", "cutshort": "Cutshort", "apna": "apna",
+          "efinancialcareers": "eFinancialCareers", "careerbuilder": "CareerBuilder", "jobleads": "JobLeads",
+          "bebee": "BeBee", "jobrapido": "Jobrapido", "handshake": "Handshake", "internshala": "Internshala",
+          "smartrecruiters job search": "SmartRecruiters", "talents by vaia": "Vaia", "jooble": "Jooble",
+          "talent.com": "Talent.com", "myinternships": "MyInternships", "teal": "Teal", "adzuna": "Adzuna"}
 COMPANY_SITE = "Company site"
 OTHER = "Other sites"
 CAREER_WORDS = re.compile(r"\b(?:careers?|jobs at|job portal|recruiting|talent)\b", re.I)

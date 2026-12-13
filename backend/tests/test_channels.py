@@ -2,7 +2,7 @@ from scour.analysis.brief import build_brief
 from scour.analysis.channels import channel_of
 from test_market_brief import NOW, facts, listing
 
-VIA = ["LinkedIn", "LinkedIn", "LinkedIn", "Naukri.com", "Naukri.com", "Careers At Acme", "Acme Jobs", "Jooble", None]
+VIA = ["LinkedIn", "LinkedIn", "LinkedIn", "Naukri.com", "Naukri.com", "Careers At Acme", "Acme Jobs", "Some Job Site", None]
 
 
 def google(i, via, company="Acme"):
@@ -23,3 +23,10 @@ def test_google_jobs_listing_sites_become_channel_shares_that_add_up():
     assert claims["channel.linkedin"].posting_ids == ["ad-0", "ad-1", "ad-2"]
     assert claims["channel.naukri"].formula == "Ads listed on Naukri ÷ ads kept (18%)"
     assert brief.claim_keys["channels.1.count"] == "channel.linkedin"
+
+
+def test_boards_named_like_careers_pages_still_count_as_boards():
+    assert channel_of(google(1, "EFinancialCareers", "Deloitte")) == "eFinancialCareers"
+    assert channel_of(google(2, "CareerBuilder", "Elastic")) == "CareerBuilder"
+    assert channel_of(google(3, "EY Careers", "EY")) == "Company site"
+    assert channel_of(google(4, "Talents By Vaia", "Cisco")) == "Vaia"
