@@ -1,0 +1,110 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import logging
+from uuid import uuid4
+
+from sqlalchemy import func, select
+
+from scour.agent.graph import require_model_key, run_search
+from scour.agent.intake import Request
+from scour.analysis.brief import markdown
+from scour.db.models import Brief, Run, Scout
+from scour.sources import JobsError
+
+log = logging.getLogger("scour.runs")
+REQUEST_FIELDS = ("role", "location_label", "place_id", "seniority", "work_mode", "currency")
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def snapshot(scout):
+    return {"role": scout.role, "location": scout.location_label, "place_id": scout.place_id,
+            "seniority": scout.seniority, "work_mode": scout.work_mode, "currency": scout.currency}
+
+
+def config_for(run_id):
+    return {"configurable": {"thread_id": run_id}}
+
+
+class RunService:
+    def __init__(self, sessions, graph, workers=2):
+        self.sessions = sessions
+        self.graph = graph
+        self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scour-run")
+
+    def create(self, scout_id, trigger="user", titles=None):
+        with self.sessions.begin() as session:
+            scout = session.get(Scout, scout_id)
+            number = (session.scalar(select(func.max(Run.number)).where(Run.scout_id == scout_id)) or 0) + 1
+            run_id = str(uuid4())
+            run = Run(id=run_id, scout_id=scout_id, number=number, status="queued", trigger=trigger,
+                      request_snapshot={**snapshot(scout), "titles": titles}, plan=None, graph_thread_id=run_id,
+                      created=now())
+            session.add(run)
+        self.pool.submit(self.execute, run_id)
+        return run
+
+    def update(self, run_id, **values):
+        with self.sessions.begin() as session:
+            run = session.get(Run, run_id)
+            for key, value in values.items():
+                setattr(run, key, value)
+            return run
+
+    def execute(self, run_id):
+        try:
+            run = self.update(run_id, status="running", started=now())
+            require_model_key()
+            values = {key: value for key, value in run.request_snapshot.items() if key != "titles"}
+            config = config_for(run.graph_thread_id)
+            self.graph.invoke({"request": Request.model_validate(values)}, {**config, "max_concurrency": 3})
+            self.advance(run_id, config, run.request_snapshot.get("titles"))
+        except JobsError as error:
+            self.update(run_id, status="failed", finished=now(), error_code=str(error.status_code),
+                        error_message=str(error))
+        except Exception:
+            log.exception("Run %s failed", run_id)
+            self.update(run_id, status="failed", finished=now(), error_code="internal",
+                        error_message="The run stopped because of an internal error.")
+
+    def advance(self, run_id, config, titles=None):
+        state = self.graph.get_state(config)
+        kinds = [pause.value.get("kind") if isinstance(pause.value, dict) else None for pause in state.interrupts]
+        if "plan" in kinds:
+            run_search(self.graph, config, titles)
+            state = self.graph.get_state(config)
+        elif state.interrupts:
+            self.update(run_id, status="needs_input")
+            return
+        if state.values.get("status") == "edit":
+            self.update(run_id, status="failed", finished=now(), error_code="unclear_request",
+                        error_message="The request is still unclear after two rounds of questions. Edit it and run again.")
+            return
+        result = state.values["result"]
+        with self.sessions.begin() as session:
+            run = session.get(Run, run_id)
+            run.plan = result.plan.model_dump(mode="json")
+            run.status, run.finished = "done", now()
+            session.merge(Brief(run_id=run_id, schema_version=0, brief=result.model_dump(mode="json"),
+                                markdown=markdown(result.brief, result.evidence) if result.brief else ""))
+
+    def recover(self):
+        with self.sessions.begin() as session:
+            runs = session.scalars(select(Run).where(Run.status.in_(("queued", "running")))).all()
+            queued = [run.id for run in runs if run.status == "queued"]
+            for run in runs:
+                if run.status != "running":
+                    continue
+                if self.graph.get_state(config_for(run.graph_thread_id)).interrupts:
+                    run.status = "needs_input"
+                else:
+                    run.status, run.finished = "failed", now()
+                    run.error_code, run.error_message = "server_restarted", "The server restarted during this run."
+        for run_id in queued:
+            self.pool.submit(self.execute, run_id)
+        return queued
+
+    def shutdown(self):
+        self.pool.shutdown(wait=False, cancel_futures=True)

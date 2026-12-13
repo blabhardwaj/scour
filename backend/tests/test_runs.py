@@ -1,0 +1,90 @@
+import time
+
+from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import InMemorySaver
+
+from scour.agent.graph import build_graph
+from scour.agent.intake import Request
+from scour.db.models import Run, Scout, User
+from scour.db.session import engine_for, sessions_for, upgrade
+from scour.fake import offline_deps
+from scour.runs.service import RunService, now
+from conftest import FakeBoards, fake_deps
+
+
+def wait_for(client, run_id, statuses=("done", "failed", "needs_input"), seconds=15):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        run = client.get(f"/api/v1/runs/{run_id}").json()
+        if run["status"] in statuses:
+            return run
+        time.sleep(0.05)
+    raise AssertionError(f"Run stuck in {run['status']}")
+
+
+def offline_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCOUR_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("SCOUR_FAKE_SOURCES", "1")
+    monkeypatch.setattr("scour.api.main.DEPS", offline_deps())
+    from scour.api.main import app
+    return TestClient(app)
+
+
+def test_runs_are_queued_and_finish_in_the_background(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        created = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()
+        scout, first = created["scout"], created["run"]
+        assert first["status"] == "queued" and first["number"] == 1
+        started = time.perf_counter()
+        second = client.post(f"/api/v1/scouts/{scout['id']}/runs").json()
+        assert time.perf_counter() - started < 0.2
+        assert second["status"] == "queued" and second["number"] == 2
+        done = [wait_for(client, run["id"]) for run in (first, second)]
+        assert [run["status"] for run in done] == ["done", "done"]
+        assert done[0]["brief"]["matched"] >= 15 and done[0]["plan"]["titles"]
+        assert done[0]["brief"] is not done[1]["brief"]
+        assert [run["number"] for run in client.get(f"/api/v1/scouts/{scout['id']}/runs").json()] == [2, 1]
+        broad = client.post("/api/v1/scouts", json={"role": "Engineer", "location_label": "Austin"}).json()
+        assert wait_for(client, broad["run"]["id"])["status"] == "needs_input"
+        client.post("/api/logout")
+        client.post("/api/register", json={"name": "B", "email": "b@example.test", "password": "offline password"})
+        assert client.get(f"/api/v1/runs/{first['id']}").status_code == 404
+        assert client.post(f"/api/v1/scouts/{scout['id']}/runs").status_code == 404
+
+
+def test_a_missing_model_key_fails_the_run(tmp_path, monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    with offline_client(tmp_path, monkeypatch) as client:
+        monkeypatch.delenv("SCOUR_FAKE_SOURCES")
+        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
+        failed = wait_for(client, run["id"])
+        assert failed["status"] == "failed" and failed["error_code"] == "503" and "GROQ_API_KEY" in failed["error_message"]
+
+
+def test_restart_marks_orphaned_runs(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCOUR_FAKE_SOURCES", "1")
+    path = tmp_path / "workspace.sqlite3"
+    upgrade(path)
+    engine = engine_for(path)
+    sessions = sessions_for(engine)
+    graph = build_graph(InMemorySaver(), fake_deps(None, FakeBoards([])))
+    graph.invoke({"request": Request(role="Engineer", location="Texas")}, {"configurable": {"thread_id": "paused"}})
+    with sessions.begin() as session:
+        session.add(User(id="u", name="U", email="u@example.test", salt=b"0", password_hash=b"0"))
+        session.flush()
+        session.add(Scout(id="s", owner="u", role="Engineer", location_label="Texas", created=now(), updated=now()))
+        session.flush()
+        for number, (run_id, status) in enumerate([("lost", "running"), ("paused", "running"), ("waiting", "queued")], 1):
+            session.add(Run(id=run_id, scout_id="s", number=number, status=status, request_snapshot={
+                "role": "Engineer", "location": "Texas"}, graph_thread_id=run_id, created=now()))
+    service = RunService(sessions, graph)
+    assert service.recover() == ["waiting"]
+    service.pool.shutdown(wait=True)
+    with sessions() as session:
+        runs = {run.id: run for run in session.query(Run)}
+    engine.dispose()
+    assert runs["lost"].status == "failed" and runs["lost"].error_code == "server_restarted"
+    assert runs["paused"].status == "needs_input"
+    assert runs["waiting"].status == "needs_input"

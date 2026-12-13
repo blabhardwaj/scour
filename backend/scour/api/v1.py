@@ -1,0 +1,91 @@
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Request as HTTPRequest
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+
+from scour.agent.intake import Request
+from scour.api.auth import session_user
+from scour.db.models import Brief, Run, Scout
+from scour.runs.service import now
+
+router = APIRouter(prefix="/api/v1")
+
+
+class ScoutIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: str = Field(min_length=1, max_length=120)
+    location_label: str = Field(min_length=1, max_length=120)
+    place_id: str | None = Field(default=None, max_length=12)
+    seniority: Request.model_fields["seniority"].annotation = None
+    work_mode: Request.model_fields["work_mode"].annotation = None
+    currency: Request.model_fields["currency"].annotation = None
+    run: bool = True
+
+
+class RunIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    titles: list[str] | None = Field(default=None, max_length=6)
+
+
+def run_out(run):
+    return {"id": run.id, "scout_id": run.scout_id, "number": run.number, "status": run.status,
+            "trigger": run.trigger, "plan": run.plan, "created": run.created, "started": run.started,
+            "finished": run.finished, "error_code": run.error_code, "error_message": run.error_message}
+
+
+def scout_out(scout):
+    return {"id": scout.id, "role": scout.role, "location_label": scout.location_label, "place_id": scout.place_id,
+            "seniority": scout.seniority, "work_mode": scout.work_mode, "currency": scout.currency,
+            "archived": scout.archived, "schedule": scout.schedule, "created": scout.created, "updated": scout.updated}
+
+
+def owned_scout(session, scout_id, user):
+    scout = session.get(Scout, scout_id)
+    if scout is None or scout.owner != user["id"]:
+        raise HTTPException(404, "Scout not found.")
+    return scout
+
+
+def owned_run(session, run_id, user):
+    run = session.get(Run, run_id)
+    if run is None:
+        raise HTTPException(404, "Run not found.")
+    owned_scout(session, run.scout_id, user)
+    return run
+
+
+@router.post("/scouts", status_code=201)
+def create_scout(payload: ScoutIn, request: HTTPRequest, user=Depends(session_user)):
+    stamp = now()
+    with request.app.state.sessions.begin() as session:
+        scout = Scout(id=str(uuid4()), owner=user["id"], created=stamp, updated=stamp,
+                      **payload.model_dump(exclude={"run"}))
+        session.add(scout)
+    run = request.app.state.runs.create(scout.id) if payload.run else None
+    return {"scout": scout_out(scout), "run": run_out(run) if run else None}
+
+
+@router.post("/scouts/{scout_id}/runs", status_code=202)
+def create_run(scout_id: str, request: HTTPRequest, payload: RunIn | None = None, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        scout = owned_scout(session, scout_id, user)
+        if scout.archived:
+            raise HTTPException(409, "Restore this scout before running it.")
+    return run_out(request.app.state.runs.create(scout_id, titles=payload.titles if payload else None))
+
+
+@router.get("/runs/{run_id}")
+def get_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        run = owned_run(session, run_id, user)
+        brief = session.get(Brief, run_id)
+        return {**run_out(run), "brief": brief.brief if brief else None}
+
+
+@router.get("/scouts/{scout_id}/runs")
+def list_runs(scout_id: str, request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        owned_scout(session, scout_id, user)
+        runs = session.scalars(select(Run).where(Run.scout_id == scout_id).order_by(Run.number.desc())).all()
+        return [run_out(run) for run in runs]

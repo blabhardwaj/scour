@@ -24,11 +24,14 @@ from scour.sources import JobsError
 from scour.places import suggest
 from scour.analysis.brief import markdown
 from scour.fake import offline_deps
+from scour.api.auth import COOKIE, session_user
+from scour.api import v1
+from scour.db.session import engine_for, sessions_for
+from scour.runs.service import RunService
 from scour.api.store import database, initialise, matches, now, password_digest, token_digest
 
 
 load_dotenv(ROOT / ".env")
-COOKIE = "scour_session"
 SESSION_SECONDS = 7 * 86400
 DEPS = offline_deps() if fake_mode() else Deps()
 
@@ -39,13 +42,20 @@ async def lifespan(app):
     app.state.database = folder / "workspace.sqlite3"
     initialise(app.state.database)
     app.state.running_searches = set()
+    engine = engine_for(app.state.database)
+    app.state.sessions = sessions_for(engine)
     with closing(sqlite3.connect(folder / "checkpoints.sqlite3", check_same_thread=False)) as connection:
         saver = SqliteSaver(connection, serde=serializer())
         app.state.graph = build_graph(saver, DEPS)
+        app.state.runs = RunService(app.state.sessions, app.state.graph)
+        app.state.runs.recover()
         yield
+        app.state.runs.shutdown()
+    engine.dispose()
 
 
 app = FastAPI(title="scour.", lifespan=lifespan)
+app.include_router(v1.router)
 app.mount("/assets", StaticFiles(directory=ROOT / "web"), name="assets")
 
 
@@ -71,19 +81,6 @@ class Login(BaseModel):
 class Registration(Login):
     name: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=12, max_length=128)
-
-
-def session_user(request: HTTPRequest):
-    token = request.cookies.get(COOKIE, "")
-    with database(request.app.state.database) as connection:
-        row = connection.execute("""
-            SELECT users.id, users.name, users.email FROM sessions
-            JOIN users ON users.id=sessions.owner
-            WHERE digest=? AND expires>?
-        """, (token_digest(token), time.time())).fetchone()
-    if row is None:
-        raise HTTPException(401, "Sign in to open your workspace.")
-    return dict(row)
 
 
 def sign_in(request, response, account, connection):

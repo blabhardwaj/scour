@@ -262,9 +262,13 @@ def groq_failure(error):
     return JobsError("Groq could not process the search request. Run the search again.", status_code=502)
 
 
-def run_search(graph, config, titles=None):
+def require_model_key():
     if not os.getenv("GROQ_API_KEY", "").strip() and not fake_mode():
         raise JobsError("Set GROQ_API_KEY in the local environment before running a search.")
+
+
+def run_search(graph, config, titles=None):
+    require_model_key()
     state = graph.get_state(config)
     settings = {**config, "max_concurrency": 3}
     try:
