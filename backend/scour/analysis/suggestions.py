@@ -10,8 +10,12 @@ RARE_PAY_PERCENT = 10
 PREFERENCE_FATES = {"seniority": "seniority_mismatch", "work_mode": "work_mode_mismatch"}
 
 
+SuggestionKey = Literal["add_title_variant", "widen_window", "enable_web_search", "drop_preference",
+                        "pay_rarely_disclosed"]
+
+
 class Suggestion(BaseModel):
-    key: Literal["add_title_variant", "widen_window", "enable_web_search", "drop_preference", "pay_rarely_disclosed"]
+    key: SuggestionKey
     text: str
     action: dict[str, Any] | None
 

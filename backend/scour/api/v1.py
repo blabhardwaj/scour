@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from scour.agent.intake import Request
-from scour.analysis.suggestions import Suggestion
+from scour.analysis.suggestions import SuggestionKey
 from scour.api.auth import Login, Registration, login_account, logout_account, register_account, session_user
 from scour.db.models import RUN_STATUSES, Brief, Claim, Posting, Run, Scout, SourceStatus, Step, Usage, User
 from scour.runs.service import now
@@ -37,7 +37,7 @@ class RunIn(BaseModel):
     window_days: int | None = Field(default=None, ge=7, le=90)
     web_search: bool | None = None
     drop_preference: Literal["seniority", "work_mode"] | None = None
-    from_suggestion: Suggestion.model_fields["key"].annotation | None = None
+    from_suggestion: SuggestionKey | None = None
 
 
 def run_out(run):
