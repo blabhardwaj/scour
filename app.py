@@ -17,17 +17,18 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from intake import Request, build_graph
+from agent import SERIALIZED_TYPES, Deps, ResearchResult, build_graph, run_search
+from intake import Request
 from jobs import JobsError
 from locations import suggest
 from market_brief import markdown
-from research import ResearchResult, run_research
 from workspace import database, initialise, matches, now, password_digest, token_digest
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 COOKIE = "scour_session"
 SESSION_SECONDS = 7 * 86400
+DEPS = Deps()
 
 
 @asynccontextmanager
@@ -36,10 +37,10 @@ async def lifespan(app):
     app.state.database = folder / "workspace.sqlite3"
     initialise(app.state.database)
     app.state.running_searches = set()
-    serializer = JsonPlusSerializer(allowed_msgpack_modules=[("intake", "Request")])
+    serializer = JsonPlusSerializer(allowed_msgpack_modules=SERIALIZED_TYPES)
     with closing(sqlite3.connect(folder / "checkpoints.sqlite3", check_same_thread=False)) as connection:
         saver = SqliteSaver(connection, serde=serializer)
-        app.state.graph = build_graph(saver)
+        app.state.graph = build_graph(saver, DEPS)
         yield
 
 
@@ -184,11 +185,13 @@ async def archive(thread_id: UUID, change: Archive, request: HTTPRequest, user=D
     return {"archived": change.archived}
 
 def present(thread_id, state, row):
+    plan = state.values.get("approved_plan") or state.values.get("plan")
     return {
         "id": str(thread_id),
         "status": state.values["status"],
         "request": state.values["request"].model_dump(exclude_none=True),
         "questions": state.values["questions"],
+        "plan": plan.model_dump() if plan and state.values["status"] == "ready" else None,
         "pause_id": next((pause.id for pause in state.interrupts), None),
         "updated": row["updated"],
         "archived": bool(row["archived"]),
@@ -200,7 +203,7 @@ async def start(payload: Request, request: HTTPRequest, user=Depends(session_use
     thread_id = uuid4()
     config = config_for(thread_id)
     graph = request.app.state.graph
-    graph.invoke({"request": payload}, config)
+    await run_in_threadpool(graph.invoke, {"request": payload}, config)
     with database(request.app.state.database) as connection:
         connection.execute("INSERT INTO searches (id, owner, updated) VALUES (?, ?, ?)",
                            (str(thread_id), user["id"], now()))
@@ -218,7 +221,8 @@ async def answer(thread_id: UUID, clarification: Clarification, request: HTTPReq
     graph = request.app.state.graph
     config = config_for(thread_id)
     state = graph.get_state(config)
-    if not any(pause.id == clarification.pause_id for pause in state.interrupts):
+    if state.values.get("status") != "clarify" or not any(
+            pause.id == clarification.pause_id for pause in state.interrupts):
         raise HTTPException(409, "This prompt is no longer active. Reopen the search.")
     if clarification.answers.keys() != state.values["questions"].keys():
         raise HTTPException(422, "Answer each question to continue.")
@@ -230,7 +234,7 @@ async def answer(thread_id: UUID, clarification: Clarification, request: HTTPReq
     except ValidationError:
         raise HTTPException(422, "Check your answers and choose a listed location if one is required.") from None
     answers = {**clarification.answers, "place_id": clarification.place_id}
-    graph.invoke(Command(resume={clarification.pause_id: answers}), config)
+    await run_in_threadpool(graph.invoke, Command(resume={clarification.pause_id: answers}), config)
     with database(request.app.state.database) as connection:
         connection.execute("UPDATE searches SET updated=? WHERE id=?", (now(), str(thread_id)))
         row = owned_search(connection, thread_id, user["id"])
@@ -244,9 +248,11 @@ async def revise(thread_id: UUID, payload: Request, request: HTTPRequest,
     config = config_for(thread_id)
     with database(request.app.state.database) as connection:
         row = owned_search(connection, thread_id, user["id"])
-        if row["archived"] or graph.get_state(config).interrupts:
-            raise HTTPException(409, "Restore or resume this search to change it.")
-        graph.invoke({"request": payload, "history": [], "question_history": []}, config)
+    state = graph.get_state(config)
+    if row["archived"] or state.values.get("status") == "clarify" or str(thread_id) in request.app.state.running_searches:
+        raise HTTPException(409, "Restore or resume this search to change it.")
+    await run_in_threadpool(graph.invoke, {"request": payload, "history": [], "question_history": []}, config)
+    with database(request.app.state.database) as connection:
         connection.execute("DELETE FROM research_results WHERE search_id=?", (str(thread_id),))
         connection.execute("UPDATE searches SET updated=? WHERE id=?", (now(), str(thread_id)))
         row = owned_search(connection, thread_id, user["id"])
@@ -281,8 +287,14 @@ async def export_research(thread_id: UUID, format: str, request: HTTPRequest,
     })
 
 
+class PlanEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    titles: list[str] | None = Field(default=None, max_length=4)
+
+
 @app.post("/api/intakes/{thread_id}/research")
-async def research(thread_id: UUID, request: HTTPRequest, user=Depends(session_user)):
+async def research(thread_id: UUID, request: HTTPRequest, edit: PlanEdit | None = None,
+                   user=Depends(session_user)):
     key = str(thread_id)
     active = request.app.state.running_searches
     graph = request.app.state.graph
@@ -296,14 +308,8 @@ async def research(thread_id: UUID, request: HTTPRequest, user=Depends(session_u
         raise HTTPException(409, "A search is already running for this request.")
     active.add(key)
     try:
-        result = await run_in_threadpool(run_research, state.values["request"])
-        if result.brief is not None:
-            result.brief.clarifications = state.values.get("history", [])
-            result.brief.clarification_questions = state.values.get("question_history", [])
+        result = await run_in_threadpool(run_search, graph, config, edit.titles if edit else None)
         with database(request.app.state.database) as connection:
-            row = owned_search(connection, thread_id, user["id"])
-            if row["archived"] or graph.get_state(config).config != state.config:
-                raise HTTPException(409, "The search changed. Open it again to run the current scope.")
             connection.execute("INSERT OR REPLACE INTO research_results VALUES (?, ?)",
                                (key, result.model_dump_json()))
             connection.execute("UPDATE searches SET updated=? WHERE id=?", (now(), key))

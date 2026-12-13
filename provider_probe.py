@@ -8,7 +8,9 @@ from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from pydantic import BaseModel, ConfigDict
 
-from jobs import Ashby, JobPage, JobQuery, JobsError, make_search_tool
+from agent import BoardArgs, search_company_boards
+from jobs import Ashby, GoogleJobs, Greenhouse, JobQuery, JobsError, Lever, search_boards
+from locations import PLACES
 
 
 class SchemaCheck(BaseModel):
@@ -17,53 +19,57 @@ class SchemaCheck(BaseModel):
     posting_count: int
 
 
-def probe_ashby():
-    queries = [
-        JobQuery(country="in", title="Engineer", location="Bengaluru", page=1, page_size=10, max_age_days=30),
-        JobQuery(country="us", title="Engineer", location="Austin, TX", page=1, page_size=10, max_age_days=30),
-    ]
+MARKETS = {"Bengaluru": "1277333", "Austin": "4671654"}
+
+
+def probe_boards(title="Engineer"):
     summaries = []
     with httpx.Client() as client:
-        service = Ashby(client)
-        for query in queries:
+        for name, place_id in MARKETS.items():
+            place = PLACES[place_id]
+            query = JobQuery(country=place.country, title=title, location=place.label, max_age_days=30)
             try:
-                page = service.search(query)
+                page = search_boards(query, [Ashby(client), Greenhouse(client), Lever(client)], place=place)
             except JobsError as error:
-                summaries.append({"market": query.country, "error": str(error)})
+                summaries.append({"market": name, "error": str(error)})
                 continue
             summaries.append({
-                "market": query.country,
-                "location_requested": query.location,
-                "matches_on_checked_boards": page.provider_count,
-                "boards_checked": page.boards_checked,
-                "board_errors": page.board_errors,
-                "returned": len(page.postings),
-                "invalid_records": page.skipped,
-                "with_snippet": sum(bool(posting.snippet) for posting in page.postings),
-                "with_location": sum(bool(posting.location) for posting in page.postings),
-                "with_comparable_pay": sum(posting.pay is not None for posting in page.postings),
+                "market": name, "returned": len(page.postings), "boards_checked": len(page.boards_checked),
+                "board_errors": page.board_errors, "invalid_records": page.skipped,
+                "with_pay": sum(posting.pay is not None for posting in page.postings),
+            })
+    return summaries
+
+
+def probe_web(key, title="Data analyst"):
+    summaries = []
+    with httpx.Client() as client:
+        for name, place_id in MARKETS.items():
+            place = PLACES[place_id]
+            query = JobQuery(country=place.country, title=title, location=place.label, max_age_days=30)
+            try:
+                page = GoogleJobs(client, key).search(query, place)
+            except JobsError as error:
+                summaries.append({"market": name, "error": str(error)})
+                continue
+            summaries.append({
+                "market": name, "returned": len(page.postings), "skipped": page.skipped,
+                "via": sorted({posting.via or "" for posting in page.postings}),
+                "with_pay": sum(posting.pay is not None for posting in page.postings),
             })
     return summaries
 
 
 def probe_groq(model):
-    def fixture_search(query):
-        return JobPage(query=query, provider_count=0, postings=[], skipped=0)
-
-    search = make_search_tool(fixture_search)
-    response = model.bind_tools([search], tool_choice=search.name).invoke(
-        "Call search_jobs once for data analyst in Austin, TX (country us). "
-        "Use page 1, page_size 10 and max_age_days 30."
+    response = model.bind_tools([search_company_boards], tool_choice="required").invoke(
+        "Call search_company_boards once for the title data analyst with max_age_days 30."
     )
-    if len(response.tool_calls) != 1 or response.tool_calls[0]["name"] != search.name:
-        raise ValueError("Expected one search_jobs tool call.")
-    arguments = JobQuery.model_validate(response.tool_calls[0]["args"])
-    if arguments.country != "us" or "austin" not in arguments.location.casefold():
-        raise ValueError("Tool call changed the requested market.")
-    page = JobPage.model_validate(search.invoke(response.tool_calls[0]["args"]))
+    if len(response.tool_calls) != 1 or response.tool_calls[0]["name"] != search_company_boards.name:
+        raise ValueError("Expected one search_company_boards tool call.")
+    arguments = BoardArgs.model_validate(response.tool_calls[0]["args"])
     output = model.with_structured_output(
         SchemaCheck, method="json_schema", strict=True, include_raw=True
-    ).invoke(f"Report the outcome as ok and the posting count as {len(page.postings)}.")
+    ).invoke("Report the outcome as ok and the posting count as 0.")
     if output["parsed"] != SchemaCheck(outcome="ok", posting_count=0):
         raise ValueError("Unexpected structured output.")
     return {
@@ -75,10 +81,10 @@ def probe_groq(model):
 
 def main():
     parser = argparse.ArgumentParser(description="Check provider access without printing keys or job ads.")
-    parser.add_argument("provider", choices=("ashby", "groq", "all"), default="all", nargs="?")
+    parser.add_argument("provider", choices=("boards", "web", "groq", "all"), default="all", nargs="?")
     requested = parser.parse_args().provider
     load_dotenv(Path(__file__).with_name(".env"))
-    groups = {"ashby": (), "groq": ("GROQ_API_KEY",)}
+    groups = {"boards": (), "web": ("SERPAPI_API_KEY",), "groq": ("GROQ_API_KEY",)}
     report = {}
     ok = True
     for provider, keys in groups.items():
@@ -90,17 +96,20 @@ def main():
             report[provider] = {"missing": missing}
             ok = False
             continue
-        if provider == "ashby":
-            report[provider] = probe_ashby()
-            ok = ok and all(item.get("returned", 0) > 0 for item in report[provider])
-            continue
         try:
-            model = ChatGroq(model=os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b",
-                             timeout=20, max_retries=0)
-            report[provider] = probe_groq(model)
+            if provider == "boards":
+                report[provider] = probe_boards()
+            elif provider == "web":
+                report[provider] = probe_web(settings["SERPAPI_API_KEY"])
+            else:
+                model = ChatGroq(model=os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b", timeout=20, max_retries=0)
+                report[provider] = probe_groq(model)
         except Exception as error:
             report[provider] = {"error": type(error).__name__, "status": getattr(error, "status_code", None)}
             ok = False
+            continue
+        if provider != "groq":
+            ok = ok and all(item.get("returned", 0) > 0 for item in report[provider])
     print(json.dumps(report, indent=2))
     return 0 if ok else 1
 

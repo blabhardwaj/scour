@@ -1,0 +1,200 @@
+import httpx
+from groq import APITimeoutError, RateLimitError
+import pytest
+from langgraph.types import Command
+
+from agent import MAX_WEB_CALLS, build_graph, groq_failure, run_search
+from intake import Request
+from jobs import JobPage, JobsError
+from conftest import FakeBoards, FakeModel, NOW, fake_deps, posting
+
+BENGALURU = Request(role="Data analyst", location="Bengaluru, Karnataka, India", place_id="1277333")
+CONFIG = {"configurable": {"thread_id": "t"}}
+
+
+def start(deps, request=BENGALURU):
+    graph = build_graph(deps=deps)
+    state = graph.invoke({"request": request}, CONFIG)
+    return graph, state
+
+
+def resume(graph, titles=None):
+    graph.invoke(Command(resume={"approved": True, "titles": titles}), CONFIG)
+    return graph.get_state(CONFIG).values
+
+
+def test_clear_request_skips_clarification_and_pauses_for_plan_approval():
+    model = FakeModel(structured={
+        "Clarity": {"role_question": "", "location_question": ""},
+        "PlanDraft": {"title_variants": ["Business data analyst", "Marketing manager"], "use_web_search": False,
+                      "rationale": "Analyst titles vary."},
+    })
+    graph, state = start(fake_deps(model))
+    assert state["status"] == "ready"
+    pause = state["__interrupt__"][0].value
+    assert pause["kind"] == "plan"
+    assert pause["plan"]["titles"] == ["Data analyst", "Business data analyst"]
+    assert graph.get_state(CONFIG).next == ("review",)
+
+
+def test_model_chooses_calls_and_invalid_ones_are_rejected_and_logged():
+    boards = FakeBoards([posting(i) for i in range(20)])
+    model = FakeModel(structured={"PlanDraft": {"title_variants": [], "use_web_search": False, "rationale": "x"}},
+                      tool_rounds=[[("search_company_boards", {"title": "Data analyst", "max_age_days": 30}),
+                                    ("search_company_boards", {"title": "Chef", "max_age_days": 30}),
+                                    ("search_company_boards", {"title": "Data analyst", "max_age_days": 365}),
+                                    ("search_web_jobs", {"title": "Data analyst", "page": 1})]])
+    graph, _ = start(fake_deps(model, boards))
+    values = resume(graph)
+    calls = values["calls"]
+    errors = sorted(call.error for call in calls if call.error)
+    assert errors == ["Rejected: invalid arguments.", "Rejected: title not in the approved plan.",
+                      "Rejected: tool not available."]
+    accepted = [call for call in calls if not call.error]
+    assert len(accepted) == 1 and accepted[0].chosen_by == "model" and accepted[0].new == 20
+    assert values["round"] == 0
+    assert values["result"].matched == 20
+    assert values["result"].brief.hiring_outlook in {"Favourable", "Competitive", "Hard to fill"}
+
+
+def test_too_few_postings_broadens_at_most_twice_then_continues_and_says_so():
+    boards = FakeBoards([posting(1, days=2), posting(2, days=45), posting(3, days=80)])
+    graph, _ = start(fake_deps(None, boards))
+    values = resume(graph)
+    assert values["round"] == 2
+    assert values["plan"].window_days == 90
+    assert values["approved_plan"].window_days == 30
+    windows = [call.window_days for call in values["calls"] if not call.error]
+    assert windows == [30, 60, 90]
+    brief = values["result"].brief
+    assert brief.matched_postings == 3
+    assert brief.hiring_outlook == "Favourable" and brief.outlook_confidence == "Low"
+    assert any("Broadening round 2" in note for note in brief.notes)
+    assert any("fewer postings than planned" in note for note in brief.notes)
+
+
+def test_model_broadening_adds_titles_that_keep_the_profession():
+    boards = FakeBoards([posting(1)] + [posting(i, title="Business analyst") for i in range(2, 30)])
+    model = FakeModel(structured={
+        "PlanDraft": {"title_variants": [], "use_web_search": False, "rationale": "x"},
+        "Broadening": [{"action": "add_titles", "new_titles": ["Business analyst", "Accountant"], "window_days": 30,
+                        "reason": "Analyst roles use other titles."}],
+    }, tool_rounds=[[("search_company_boards", {"title": "Data analyst", "max_age_days": 30})],
+                    [("search_company_boards", {"title": "Business analyst", "max_age_days": 30})]])
+    graph, _ = start(fake_deps(model, boards))
+    values = resume(graph)
+    assert values["plan"].titles == ["Data analyst", "Business analyst"]
+    assert values["round"] == 1
+    assert values["result"].matched == 29
+
+
+def test_web_search_is_bound_only_when_configured_and_budgeted():
+    class Web:
+        def __init__(self):
+            self.calls = 0
+
+        def search(self, query, place, token=None, now=None):
+            self.calls += 1
+            postings = [posting(100 + self.calls * 10 + i, source="Google Jobs") for i in range(3)]
+            return JobPage(query=query, postings=postings, boards_checked=["Google Jobs"], next_page="next")
+
+    web = Web()
+    calls = [("search_web_jobs", {"title": "Data analyst", "page": page}) for page in (1, 2, 3)]
+    model = FakeModel(structured={"PlanDraft": {"title_variants": [], "use_web_search": True, "rationale": "x"}},
+                      tool_rounds=[calls, calls, calls])
+    graph, _ = start(fake_deps(model, FakeBoards([]), web))
+    values = resume(graph)
+    assert model.bound[0] == ["search_company_boards", "search_web_jobs"]
+    assert web.calls == 3
+    assert any(call.error and call.error.startswith("Rejected") for call in values["calls"])
+    assert sum(not call.error and call.tool == "search_web_jobs" for call in values["calls"]) <= MAX_WEB_CALLS
+    assert values["result"].evidence[0].source == "Google Jobs"
+
+
+def test_failed_sources_stop_the_run_and_a_retry_resumes_from_the_saved_point(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    boards = FakeBoards([posting(i) for i in range(20)], fail="HTTP 429")
+    graph, _ = start(fake_deps(None, boards))
+    with pytest.raises(JobsError) as exc:
+        run_search(graph, CONFIG)
+    assert exc.value.status_code == 429
+    assert graph.get_state(CONFIG).next == ("tools",)
+    boards.fail = None
+    result = run_search(graph, CONFIG)
+    assert result.matched == 20
+    boards.postings = boards.postings[:16]
+    rerun = run_search(graph, CONFIG, titles=["Data analyst"])
+    assert rerun.matched == 16
+    assert graph.get_state(CONFIG).values["plan"].drafted_by == "user"
+
+
+def test_batches_run_in_parallel_and_merge_once_per_posting():
+    snippets = "Python, Postgres and PostgreSQL. mail@example.test"
+    boards = FakeBoards([posting(i, snippet=snippets) for i in range(60)])
+    seen = []
+
+    def skills(messages):
+        import json
+        batch = json.loads(messages[-1][1])
+        seen.append(batch)
+        return {"postings": [{"posting_id": item["posting_id"], "skills": ["Postgres", "PostgreSQL", "Python"]}
+                             for item in batch]}
+
+    model = FakeModel(structured={"PlanDraft": {"title_variants": [], "use_web_search": False, "rationale": "x"},
+                                  "SkillBatch": skills})
+    graph, _ = start(fake_deps(model, boards))
+    brief = resume(graph)["result"].brief
+    assert len(seen) == 4 and max(map(len, seen)) == 12
+    assert all("example.test" not in item["excerpt"] for batch in seen for item in batch)
+    assert {item.label: item.count for item in brief.skills} == {"PostgreSQL": 48, "Python": 48}
+    assert brief.skill_postings == 48 and brief.matched_postings == 60
+
+
+def test_works_without_a_model_using_rules_and_fallback_calls():
+    graph, state = start(fake_deps(None, FakeBoards([posting(i) for i in range(16)])))
+    assert state["__interrupt__"][0].value["plan"]["drafted_by"] == "rules"
+    values = resume(graph)
+    assert all(call.chosen_by == "fallback" for call in values["calls"])
+    assert values["result"].brief.written_by == "template"
+
+
+def test_unsupported_location_asks_before_any_model_call():
+    model = FakeModel()
+    _, state = start(fake_deps(model), Request(role="Data analyst", location="Paris, France"))
+    assert state["status"] == "clarify"
+    assert "India or the United States" in state["questions"]["location"]
+
+
+def test_typed_city_is_resolved_and_ambiguous_city_is_asked():
+    _, state = start(fake_deps(None), Request(role="Data analyst", location="Bangalore"))
+    assert state["request"].place_id == "1277333"
+    _, state = start(fake_deps(None), Request(role="Data analyst", location="Austin"))
+    assert state["status"] == "clarify" and set(state["questions"]) == {"location"}
+
+
+def test_model_can_add_a_role_question_but_not_repeat_answered_fields():
+    model = FakeModel(structured={"Clarity": [
+        {"role_question": "Which kind of consultant?", "location_question": ""},
+        {"role_question": "Which kind again?", "location_question": ""}],
+        "PlanDraft": {"title_variants": [], "use_web_search": False, "rationale": "x"}})
+    graph, state = start(fake_deps(model), Request(role="Strategy lead", location="Bengaluru"))
+    assert state["questions"] == {"role": "Which kind of consultant?"}
+    resumed = graph.invoke(Command(resume={"role": "Strategy consultant"}), CONFIG)
+    assert resumed["status"] == "ready"
+
+
+def test_groq_rate_limit_and_timeout_provide_safe_recovery_details():
+    request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    response = httpx.Response(429, request=request, headers={"Retry-After": "12"})
+    limited = groq_failure(RateLimitError("private details", response=response, body=None))
+    assert limited.status_code == 429 and limited.retry_after == 12
+    assert "private details" not in str(limited)
+    assert groq_failure(APITimeoutError(request=request)).status_code == 504
+
+
+def test_run_needs_a_groq_key(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    graph, _ = start(fake_deps(None))
+    with pytest.raises(JobsError, match="GROQ_API_KEY"):
+        run_search(graph, CONFIG)
+    assert NOW

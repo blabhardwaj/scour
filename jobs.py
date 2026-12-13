@@ -1,12 +1,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from hashlib import sha1
 from html import unescape
 import re
+from threading import Lock
+import time
 from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
-from langchain_core.tools import tool
 from pydantic import BaseModel, ConfigDict, Field
 
 from locations import matches_place
@@ -14,21 +16,34 @@ from locations import matches_place
 
 ASHBY_BASE_URL = "https://api.ashbyhq.com/posting-api/job-board"
 EMPLOYERS = {
-    "commure": "Commure",
-    "kong": "Kong",
-    "openai": "OpenAI",
-    "sarvam": "Sarvam",
-    "saronic": "Saronic",
-    "snowflake": "Snowflake",
-    "spotdraft": "SpotDraft",
+    "commure": "Commure", "kong": "Kong", "openai": "OpenAI", "sarvam": "Sarvam",
+    "saronic": "Saronic", "snowflake": "Snowflake", "spotdraft": "SpotDraft", "notion": "Notion",
+    "linear": "Linear", "ramp": "Ramp", "vanta": "Vanta", "perplexity": "Perplexity",
+    "cohere": "Cohere", "clickup": "ClickUp", "sierra": "Sierra", "harvey": "Harvey", "replit": "Replit",
 }
 GREENHOUSE_BASE_URL = "https://boards-api.greenhouse.io/v1/boards"
 GREENHOUSE_EMPLOYERS = {
-    "databricks": "Databricks", "stripe": "Stripe", "zyngacareers": "Zynga",
-    "rubrik": "Rubrik", "mongodb": "MongoDB",
+    "databricks": "Databricks", "stripe": "Stripe", "zyngacareers": "Zynga", "rubrik": "Rubrik",
+    "mongodb": "MongoDB", "airbnb": "Airbnb", "doordashusa": "DoorDash", "robinhood": "Robinhood",
+    "coinbase": "Coinbase", "discord": "Discord", "figma": "Figma", "gitlab": "GitLab", "okta": "Okta",
+    "cloudflare": "Cloudflare", "datadog": "Datadog", "elastic": "Elastic", "twilio": "Twilio",
+    "toast": "Toast", "samsara": "Samsara", "airtable": "Airtable", "instacart": "Instacart",
+    "pinterest": "Pinterest", "lyft": "Lyft", "reddit": "Reddit", "dropbox": "Dropbox", "groww": "Groww",
+    "druva": "Druva", "zscaler": "Zscaler", "gusto": "Gusto", "brex": "Brex", "asana": "Asana",
+    "affirm": "Affirm", "squarespace": "Squarespace", "duolingo": "Duolingo", "anthropic": "Anthropic",
+    "sumologic": "Sumo Logic", "hackerrank": "HackerRank",
 }
+LEVER_BASE_URL = "https://api.lever.co/v0/postings"
+LEVER_EMPLOYERS = {
+    "palantir": "Palantir", "meesho": "Meesho", "zeta": "Zeta", "cred": "CRED", "outreach": "Outreach",
+}
+SERPAPI_URL = "https://serpapi.com/search.json"
 LOCATION_ALIASES = {"bangalore": "bengaluru", "tx": "texas"}
 COUNTRY_NAMES = {"in": {"in", "ind", "india"}, "us": {"us", "usa", "united states"}}
+GENERIC_WORDS = {"senior", "sr", "junior", "jr", "lead", "staff", "principal", "i", "ii", "iii", "iv"}
+CACHE_SECONDS = 600
+_cache = {}
+_cache_lock = Lock()
 
 
 class JobQuery(BaseModel):
@@ -36,9 +51,7 @@ class JobQuery(BaseModel):
     country: Literal["in", "us"]
     title: str = Field(min_length=1, max_length=120)
     location: str = Field(min_length=1, max_length=120)
-    max_age_days: int = Field(ge=1, le=60)
-    page: int = Field(ge=1, le=3)
-    page_size: int = Field(ge=1, le=50)
+    max_age_days: int = Field(ge=1, le=90)
 
 
 class PayRange(BaseModel):
@@ -57,18 +70,19 @@ class JobPosting(BaseModel):
     created: datetime
     url: str
     pay: PayRange | None
-    source: Literal["Ashby", "Greenhouse"] = "Ashby"
+    source: Literal["Ashby", "Greenhouse", "Lever", "Google Jobs"] = "Ashby"
+    via: str | None = None
+    date_estimated: bool = False
 
 
 class JobPage(BaseModel):
     query: JobQuery
-    provider_count: int = Field(ge=0)
     postings: list[JobPosting]
-    skipped: int
+    skipped: int = 0
     boards_checked: list[str] = Field(default_factory=list)
     board_errors: dict[str, str] = Field(default_factory=dict)
     detail_errors: int = 0
-    initial_matches: int | None = None
+    next_page: str | None = None
 
 
 class JobsError(Exception):
@@ -80,6 +94,11 @@ class JobsError(Exception):
 
 def tokens(text):
     return set(re.findall(r"[a-z0-9]+", text.casefold()))
+
+
+def title_matches(searched, title):
+    terms = tokens(searched) - GENERIC_WORDS
+    return bool(terms) and terms <= tokens(title)
 
 
 def location_tokens(text):
@@ -126,12 +145,20 @@ def compensation(job):
     return pay if pay.minimum <= pay.maximum and pay.interval in {"1 YEAR", "1 HOUR"} else None
 
 
+def https_url(value, host=None):
+    url = urlsplit(value)
+    if url.scheme != "https" or not url.hostname or url.username or url.password:
+        raise ValueError("Invalid job URL.")
+    if host and url.hostname != host:
+        raise ValueError("Unexpected job posting URL.")
+    return url
+
+
 def to_posting(item, company, query, start, place=None):
     if not item.get("isListed", True):
         return None
     title = item["title"].strip()
-    terms = tokens(query.title)
-    if not terms or not terms <= tokens(title):
+    if not title_matches(query.title, title):
         return None
     location = matching_location(item, query, place)
     if not location:
@@ -141,8 +168,8 @@ def to_posting(item, company, query, start, place=None):
         raise ValueError("Missing publication time zone.")
     if date < start:
         return None
-    url = urlsplit(item["jobUrl"])
-    if url.scheme != "https" or url.netloc != "jobs.ashbyhq.com" or not url.path.strip("/"):
+    url = https_url(item["jobUrl"], "jobs.ashbyhq.com")
+    if not url.path.strip("/"):
         raise ValueError("Unexpected job posting URL.")
     canonical = url._replace(query="", fragment="").geturl().rstrip("/")
     snippet = item.get("descriptionPlain")
@@ -153,7 +180,39 @@ def to_posting(item, company, query, start, place=None):
     )
 
 
+def fetch_jobs(client, url, params, key="jobs"):
+    cache_key = (url, tuple(sorted(params.items())))
+    with _cache_lock:
+        cached = _cache.get(cache_key)
+    if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
+        return cached[1], None
+    try:
+        response = client.get(url, params=params, timeout=10, follow_redirects=False)
+        if not response.is_success:
+            return [], f"HTTP {response.status_code}"
+        body = response.json()
+        jobs = body[key] if key else body
+        if not isinstance(jobs, list):
+            return [], "Unexpected response"
+    except httpx.TimeoutException:
+        return [], "Request timed out"
+    except httpx.TransportError:
+        return [], "Connection failed"
+    except (KeyError, TypeError, ValueError):
+        return [], "Unexpected response"
+    with _cache_lock:
+        _cache[cache_key] = (time.monotonic(), jobs)
+    return jobs, None
+
+
+def clear_cache():
+    with _cache_lock:
+        _cache.clear()
+
+
 class Ashby:
+    name = "Ashby"
+
     def __init__(self, client: httpx.Client):
         self.client = client
 
@@ -164,17 +223,13 @@ class Ashby:
     def fetch_board(self, slug):
         return fetch_jobs(self.client, f"{ASHBY_BASE_URL}/{slug}", {"includeCompensation": "true"})
 
-    @staticmethod
-    def parse(item, company, query, start, place=None):
-        return to_posting(item, company, query, start, place)
+    def parse(self, item, slug, query, start, place=None):
+        return to_posting(item, self.employers[slug], query, start, place)
 
     def collect(self, query, place=None):
         start = datetime.now(timezone.utc) - timedelta(days=query.max_age_days)
-        postings = []
-        checked = []
-        errors = {}
-        skipped = 0
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        postings, checked, errors, skipped = [], [], {}, 0
+        with ThreadPoolExecutor(max_workers=8) as pool:
             for slug, (jobs, error) in zip(self.employers, pool.map(self.fetch_board, self.employers)):
                 company = self.employers[slug]
                 if error:
@@ -183,7 +238,7 @@ class Ashby:
                 checked.append(company)
                 for item in jobs:
                     try:
-                        posting = self.parse(item, company, query, start, place)
+                        posting = self.parse(item, slug, query, start, place)
                     except (AttributeError, KeyError, TypeError, ValueError):
                         skipped += 1
                         continue
@@ -191,26 +246,10 @@ class Ashby:
                         postings.append(posting)
         return postings, checked, errors, skipped
 
-    def search(self, query: JobQuery) -> JobPage:
-        return search_boards(query, [self])
-
-
-def fetch_jobs(client, url, params):
-    try:
-        response = client.get(url, params=params, timeout=8, follow_redirects=False)
-        if not response.is_success:
-            return [], f"HTTP {response.status_code}"
-        jobs = response.json()["jobs"]
-        return (jobs, None) if isinstance(jobs, list) else ([], "Unexpected response")
-    except httpx.TimeoutException:
-        return [], "Request timed out"
-    except httpx.TransportError:
-        return [], "Connection failed"
-    except (KeyError, TypeError, ValueError):
-        return [], "Unexpected response"
-
 
 class Greenhouse(Ashby):
+    name = "Greenhouse"
+
     @property
     def employers(self):
         return GREENHOUSE_EMPLOYERS
@@ -218,41 +257,37 @@ class Greenhouse(Ashby):
     def fetch_board(self, slug):
         return fetch_jobs(self.client, f"{GREENHOUSE_BASE_URL}/{slug}/jobs", {"content": "true"})
 
-    @staticmethod
-    def parse(item, company, query, start, place=None):
+    def parse(self, item, slug, query, start, place=None):
         date = datetime.fromisoformat(item["first_published"])
         if date.tzinfo is None or date < start:
             return None
         title = item["title"].strip()
         location = matching_location({"location": item["location"]["name"]}, query, place)
-        if not location or not tokens(query.title) or not tokens(query.title) <= tokens(title):
+        if not location or not title_matches(query.title, title):
             return None
-        url = urlsplit(item["absolute_url"])
-        if url.scheme != "https" or not url.hostname or url.username or url.password:
-            raise ValueError("Invalid job URL.")
-        slug = next(key for key, name in GREENHOUSE_EMPLOYERS.items() if name == company)
+        url = https_url(item["absolute_url"])
         if not str(item["id"]).isdigit():
             raise ValueError("Invalid job ID.")
         description = item.get("content") or ""
         text = " ".join(re.sub(r"<[^>]+>", " ", unescape(description)).split())
         return JobPosting(
             id=f"greenhouse:{slug}:{item['id']}", source="Greenhouse",
-            title=title, location=location, company=company, created=date,
+            title=title, location=location, company=self.employers[slug], created=date,
             url=url._replace(fragment="").geturl(), snippet=text[:1800] or None, pay=None,
         )
 
     def fetch_pay(self, posting):
         _, slug, job_id = posting.id.split(":")
+        jobs, error = fetch_jobs(self.client, f"{GREENHOUSE_BASE_URL}/{slug}/jobs/{job_id}",
+                                 {"pay_transparency": "true"}, key="pay_input_ranges")
+        if error == "Unexpected response":
+            return posting, False
+        if error:
+            return posting, True
         try:
-            response = self.client.get(f"{GREENHOUSE_BASE_URL}/{slug}/jobs/{job_id}",
-                                       params={"pay_transparency": "true"}, timeout=5,
-                                       follow_redirects=False)
-            if not response.is_success:
-                return posting, True
-            bands = response.json().get("pay_input_ranges") or []
-            if len(bands) != 1:
+            if len(jobs) != 1:
                 return posting, False
-            band = bands[0]
+            band = jobs[0]
             text = " ".join(str(band.get(key) or "") for key in ("title", "blurb")).casefold()
             if re.search(r"\b(hourly|per hour)\b", text):
                 interval = "1 HOUR"
@@ -262,22 +297,63 @@ class Greenhouse(Ashby):
                 interval = "UNSPECIFIED"
             pay = PayRange(currency=band["currency_type"], interval=interval,
                            minimum=band["min_cents"] / 100, maximum=band["max_cents"] / 100)
-            if pay.minimum <= pay.maximum:
-                posting = posting.model_copy(update={"pay": pay})
-            return posting, False
-        except (httpx.TransportError, AttributeError, KeyError, TypeError, ValueError):
+        except (AttributeError, KeyError, TypeError, ValueError):
             return posting, True
+        if pay.minimum <= pay.maximum:
+            posting = posting.model_copy(update={"pay": pay})
+        return posting, False
 
 
-def search_boards(query, providers, *, enrich=True, broaden_below=None, place=None):
-    collection_query = query if broaden_below is None else query.model_copy(update={"max_age_days": 60})
+LEVER_INTERVALS = {"per-year-salary": "1 YEAR", "per-hour-wage": "1 HOUR", "per-month-salary": "1 MONTH"}
+
+
+class Lever(Ashby):
+    name = "Lever"
+
+    @property
+    def employers(self):
+        return LEVER_EMPLOYERS
+
+    def fetch_board(self, slug):
+        return fetch_jobs(self.client, f"{LEVER_BASE_URL}/{slug}", {"mode": "json"}, key=None)
+
+    def parse(self, item, slug, query, start, place=None):
+        date = datetime.fromtimestamp(item["createdAt"] / 1000, tz=timezone.utc)
+        if date < start:
+            return None
+        title = item["text"].strip()
+        if not title_matches(query.title, title):
+            return None
+        categories = item.get("categories") or {}
+        country = item.get("country") or ""
+        names = categories.get("allLocations") or [categories.get("location") or ""]
+        location = next((found for name in names if (found := matching_location(
+            {"location": name, "address": {"postalAddress": {"addressCountry": country}}}, query, place))), None)
+        if not location:
+            return None
+        url = https_url(item["hostedUrl"], "jobs.lever.co")
+        salary = item.get("salaryRange") or {}
+        pay = None
+        if salary.get("interval") in LEVER_INTERVALS:
+            pay = PayRange(currency=salary["currency"], interval=LEVER_INTERVALS[salary["interval"]],
+                           minimum=salary["min"], maximum=salary["max"])
+            pay = pay if pay.minimum <= pay.maximum else None
+        snippet = item.get("descriptionPlain") or item.get("openingPlain")
+        return JobPosting(
+            id=f"lever:{slug}:{item['id']}", source="Lever", title=title, location=location,
+            company=self.employers[slug], created=date, url=url._replace(fragment="").geturl(),
+            snippet=snippet[:1800] if snippet else None, pay=pay,
+        )
+
+
+def search_boards(query, providers, *, enrich=True, place=None):
     postings = {}
     links = set()
     checked = []
     errors = {}
     skipped = 0
     for provider in providers:
-        candidates, names, failures, invalid = provider.collect(collection_query, place)
+        candidates, names, failures, invalid = provider.collect(query, place)
         checked.extend(names)
         errors.update(failures)
         skipped += invalid
@@ -290,36 +366,121 @@ def search_boards(query, providers, *, enrich=True, broaden_below=None, place=No
             raise JobsError("Employer boards are rate-limiting requests. Wait before running this search again.",
                             status_code=429)
         raise JobsError("All configured employer boards failed.")
-    initial_matches = None
-    if broaden_below is not None:
-        initial_window = datetime.now(timezone.utc) - timedelta(days=query.max_age_days)
-        recent = {key: posting for key, posting in postings.items() if posting.created >= initial_window}
-        if len(recent) < broaden_below and len(recent) < len(postings):
-            initial_matches = len(recent)
-            query = collection_query
-        else:
-            postings = recent
     ranked = sorted(postings.values(), key=lambda posting: (-posting.created.timestamp(), posting.id))
-    offset = (query.page - 1) * query.page_size
-    selected = ranked[offset:offset + query.page_size]
     detail_errors = 0
     greenhouse = next((provider for provider in providers if isinstance(provider, Greenhouse)), None)
     if enrich and greenhouse:
-        indexes = [index for index, posting in enumerate(selected) if posting.source == "Greenhouse"][:12]
+        indexes = [index for index, posting in enumerate(ranked) if posting.source == "Greenhouse"][:20]
         with ThreadPoolExecutor(max_workers=4) as pool:
-            for index, (posting, failed) in zip(indexes, pool.map(greenhouse.fetch_pay, (selected[i] for i in indexes))):
-                selected[index] = posting
+            for index, (posting, failed) in zip(indexes, pool.map(greenhouse.fetch_pay, (ranked[i] for i in indexes))):
+                ranked[index] = posting
                 detail_errors += failed
-    return JobPage(query=query, postings=selected, provider_count=len(ranked), skipped=skipped,
-                   boards_checked=checked, board_errors=errors, detail_errors=detail_errors,
-                   initial_matches=initial_matches)
+    return JobPage(query=query, postings=ranked, skipped=skipped, boards_checked=checked,
+                   board_errors=errors, detail_errors=detail_errors)
 
-def make_search_tool(search):
-    @tool("search_jobs", args_schema=JobQuery)
-    def search_jobs(country, title, location, max_age_days, page, page_size):
-        """Search configured public employer boards for a title and location in the chosen date window."""
-        query = JobQuery(country=country, title=title, location=location, max_age_days=max_age_days,
-                         page=page, page_size=page_size)
-        return search(query).model_dump(mode="json")
 
-    return search_jobs
+AGE = re.compile(r"(\d+|an?)\+?\s*(minute|hour|day|week|month)s?\s+ago", re.I)
+UNIT_DAYS = {"minute": 1 / 1440, "hour": 1 / 24, "day": 1, "week": 7, "month": 30}
+PAY_PERIODS = {"year": "1 YEAR", "hour": "1 HOUR", "month": "1 MONTH"}
+
+
+def posted_date(text, now):
+    match = AGE.search(text or "")
+    if not match:
+        return None
+    amount = 1 if match[1].casefold() in {"a", "an"} else int(match[1])
+    return now - timedelta(days=amount * UNIT_DAYS[match[2].casefold()])
+
+
+def pay_from_text(text, country):
+    if not text:
+        return None
+    lowered = text.casefold().replace(",", "")
+    currency = "INR" if "₹" in text or "inr" in lowered or "lakh" in lowered else "USD" if "$" in text else None
+    period = next((value for word, value in PAY_PERIODS.items() if re.search(rf"\b(a|an|per)\s+{word}", lowered)), None)
+    if currency is None or period is None or country != {"INR": "in", "USD": "us"}[currency]:
+        return None
+    scale = {"k": 1e3, "l": 1e5, "lakh": 1e5, "lakhs": 1e5, "lpa": 1e5, "m": 1e6, "cr": 1e7, "crore": 1e7}
+    values = re.findall(r"(\d+(?:\.\d+)?)\s*(k|lakhs?|lpa|l|m|crore|cr)?\b", lowered)
+    if not values or len(values) > 2:
+        return None
+    shared = next((unit for _, unit in reversed(values) if unit), "")
+    amounts = [float(number) * scale.get(unit or shared, 1) for number, unit in values]
+    if period == "1 YEAR" and max(amounts) < 1000:
+        return None
+    try:
+        return PayRange(currency=currency, interval=period, minimum=min(amounts), maximum=max(amounts))
+    except ValueError:
+        return None
+
+
+class GoogleJobs:
+    name = "Google Jobs"
+
+    def __init__(self, client: httpx.Client, api_key: str):
+        self.client = client
+        self.api_key = api_key
+
+    def search(self, query, place, page_token=None, now=None):
+        now = now or datetime.now(timezone.utc)
+        params = {"engine": "google_jobs", "q": f"{query.title} {place.name if place else query.location}",
+                  "gl": query.country, "hl": "en", "api_key": self.api_key}
+        if page_token:
+            params["next_page_token"] = page_token
+        try:
+            response = self.client.get(SERPAPI_URL, params=params, timeout=30, follow_redirects=False)
+            body = response.json()
+        except httpx.TimeoutException:
+            raise JobsError("Google Jobs search timed out. Run the search again.", status_code=504) from None
+        except (httpx.TransportError, ValueError):
+            raise JobsError("Could not reach the Google Jobs search service.") from None
+        error = body.get("error") if isinstance(body, dict) else "Unexpected response"
+        if response.status_code == 429:
+            raise JobsError("The Google Jobs search quota is used up. Wait or continue with employer boards.",
+                            status_code=429)
+        if response.status_code in {401, 403}:
+            raise JobsError("The web search service rejected the SERPAPI_API_KEY. Check the local key.")
+        if error and "hasn't returned any results" in str(error):
+            return JobPage(query=query, postings=[], boards_checked=[self.name])
+        if error or not response.is_success:
+            raise JobsError("The Google Jobs search failed. Run the search again.", status_code=502)
+        start = now - timedelta(days=query.max_age_days)
+        postings, skipped = [], 0
+        for item in body.get("jobs_results") or []:
+            try:
+                posting = self.parse(item, query, start, place, now)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                skipped += 1
+                continue
+            if posting:
+                postings.append(posting)
+        token = (body.get("serpapi_pagination") or {}).get("next_page_token")
+        return JobPage(query=query, postings=postings, skipped=skipped, boards_checked=[self.name],
+                       next_page=token)
+
+    @staticmethod
+    def parse(item, query, start, place, now):
+        title = item["title"].strip()
+        if not title_matches(query.title, title):
+            return None
+        location = matching_location({"location": item.get("location") or ""}, query, place)
+        if not location:
+            return None
+        details = item.get("detected_extensions") or {}
+        created = posted_date(details.get("posted_at"), now)
+        if created is None:
+            raise ValueError("Missing posting age.")
+        if created < start:
+            return None
+        links = [option.get("link") for option in item.get("apply_options") or []] + [item.get("share_link")]
+        url = next((https_url(link) for link in links if link and urlsplit(link).scheme == "https"), None)
+        if url is None:
+            raise ValueError("Missing job link.")
+        via = re.sub(r"^via\s+", "", item.get("via") or "", flags=re.I).strip() or None
+        return JobPosting(
+            id="google:" + sha1(item["job_id"].encode()).hexdigest()[:16], source="Google Jobs", via=via,
+            title=title, location=location, company=item["company_name"].strip(), created=created,
+            date_estimated=True, url=url._replace(fragment="").geturl(),
+            snippet=(item.get("description") or "")[:1800] or None,
+            pay=pay_from_text(details.get("salary"), query.country),
+        )

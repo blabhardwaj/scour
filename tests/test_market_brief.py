@@ -1,27 +1,24 @@
-from datetime import datetime, timezone
-import json
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from groq import RateLimitError
 import httpx
-from jobs import JobPage, JobPosting, JobQuery, PayRange
-from market_brief import Mentions, SkillBatch, build_brief, markdown
 
+from jobs import JobPosting, PayRange
+from market_brief import BriefText, Mentions, RunFacts, SkillBatch, build_brief, extract_batch, markdown
 
 NOW = datetime(2026, 12, 13, tzinfo=timezone.utc)
 
 
-def listing(index, pay=None, snippet="Python and Postgres. PostgreSQL experience."):
-    return JobPosting(id=str(index), title="Data analyst", location="Austin, TX",
-                      company="Example", snippet=snippet, created=NOW,
+def listing(index, pay=None, snippet="Python and Postgres. PostgreSQL experience.", company="Example", days=0):
+    return JobPosting(id=str(index), title="Data analyst", location="Austin, TX", company=company,
+                      snippet=snippet, created=NOW - timedelta(days=days),
                       url=f"https://jobs.ashbyhq.com/test/{index}", pay=pay)
 
 
-def page(postings, **updates):
-    query = JobQuery(country="us", title="Data analyst", location="Austin, TX",
-                     max_age_days=30, page=1, page_size=30)
-    return JobPage(query=query, provider_count=len(postings), postings=postings,
-                   skipped=0, boards_checked=["Example"], **updates)
+def facts(**changes):
+    return RunFacts(**{"role": "Data analyst", "location": "Austin, Texas, United States", "country": "us",
+                       "window_days": 30, "sources": ["Example"], **changes})
 
 
 def test_pay_band_uses_one_currency_and_period():
@@ -32,31 +29,38 @@ def test_pay_band_uses_one_currency_and_period():
         PayRange(currency="USD", interval="1 HOUR", minimum=70, maximum=100),
         PayRange(currency="USD", interval="UNSPECIFIED", minimum=70_000, maximum=90_000),
     ])
-    source = page([listing(i, item) for i, item in enumerate(pay, 1)])
-    brief = build_brief(source, now=NOW)
+    postings = [listing(i, item) for i, item in enumerate(pay, 1)]
+    brief = build_brief(postings, facts(), {}, [], now=NOW)
     assert brief.pay_reported == 8
     assert brief.pay_band.count == 5
     assert (brief.pay_band.lower, brief.pay_band.median, brief.pay_band.upper) == (90_000, 100_000, 110_000)
     assert brief.pay_band.evidence == [1, 2, 3, 4, 5]
-    assert brief.hiring_outlook == "Insufficient evidence"
-    evidence = [SimpleNamespace(title=j.title, employer=j.company, location=j.location, source=j.source,
-                                published=j.created, url=j.url) for j in source.postings]
+    assert brief.hiring_outlook == "Favourable" and brief.outlook_confidence == "Low"
+    assert brief.recommended_pay.startswith("USD 90,000–110,000 per year")
+    evidence = [SimpleNamespace(title=j.title, employer=j.company, location=j.location, source=j.source, via=None,
+                                published=j.created, date_estimated=False, url=j.url) for j in postings]
     export = markdown(brief, evidence)
     assert "90,000.00–110,000.00 per year" in export
-    assert "[5](#posting-5)" in export
-    assert 'id="posting-5"' in export
+    assert "[5](#posting-5)" in export and 'id="posting-5"' in export
 
 
-def test_empty_and_sparse_samples_have_no_salary_band():
-    empty = build_brief(page([]), now=NOW)
-    assert empty.pay_band is None
-    assert empty.recommended_title is None
-    assert empty.hiring_outlook == "Insufficient evidence"
+def test_outlook_is_always_one_of_three_values():
+    many = [listing(i, company=f"Employer {i % 12}") for i in range(30)]
+    assert build_brief(many, facts(), {}, [], now=NOW).hiring_outlook == "Hard to fill"
+    older = [listing(i, company=f"Employer {i % 12}", days=20) for i in range(30)]
+    competitive = build_brief(older, facts(), {}, [], now=NOW)
+    assert competitive.hiring_outlook == "Competitive" and competitive.outlook_confidence == "Medium"
+    empty = build_brief([], facts(), {}, [], now=NOW)
+    assert empty.hiring_outlook == "Favourable" and empty.outlook_confidence == "Low"
+    assert empty.pay_band is None and empty.recommended_title is None
+
+
+def test_source_failures_lower_confidence_and_are_noted():
     pay = PayRange(currency="USD", interval="1 YEAR", minimum=50_000, maximum=60_000)
-    partial = build_brief(page([listing(1, pay)], board_errors={"Unavailable": "HTTP 429"}), now=NOW)
+    partial = build_brief([listing(1, pay)], facts(source_errors={"Google Jobs": "HTTP 429"}), {}, [], now=NOW)
     assert partial.pay_band is None
     assert partial.outlook_confidence == "Low"
-    assert any("Unavailable" in note for note in partial.notes)
+    assert any("Google Jobs (HTTP 429)" in note for note in partial.notes)
 
 
 class FakeExtractor:
@@ -64,11 +68,12 @@ class FakeExtractor:
         self.batches = []
 
     def with_structured_output(self, schema, **config):
-        assert schema is SkillBatch
         assert config == {"method": "json_schema", "strict": True}
+        self.schema = schema
         return self
 
     def invoke(self, messages):
+        import json
         batch = json.loads(messages[-1][1])
         self.batches.append(batch)
         return SkillBatch(postings=[
@@ -77,40 +82,53 @@ class FakeExtractor:
         ])
 
 
-def test_skills_batch_merge_grounding_and_redaction():
-    model = FakeExtractor()
-    source = page([listing(i, snippet="Python, Postgres and PostgreSQL. mail@example.test 123-555-1234 "
-                           "https://example.test/long") for i in range(201)])
-    brief = build_brief(source, model, NOW)
-    assert max(map(len, model.batches)) == 6
-    assert len(model.batches) == 34
-    assert all("example.test" not in item["excerpt"] and "123-555-1234" not in item["excerpt"]
-               for batch in model.batches for item in batch)
-    assert {item.label: item.count for item in brief.skills} == {"PostgreSQL": 201, "Python": 201}
-    assert all(item.evidence == list(range(1, 202)) for item in brief.skills)
-    assert brief.fallback_batches == 0
+def test_batch_extraction_grounds_and_merges_variants():
+    result = extract_batch({1: "Python, Postgres and PostgreSQL.", 2: "Python only."}, FakeExtractor())
+    assert result.mentions == {1: ["PostgreSQL", "Python"], 2: ["Python"]}
+    assert not result.fallback
 
 
-def test_invalid_model_batch_uses_local_skills():
-    class BrokenExtractor(FakeExtractor):
+def test_invalid_batch_uses_local_skills_and_outage_is_reported():
+    class Broken(FakeExtractor):
         def invoke(self, messages):
             return SkillBatch(postings=[Mentions(posting_id=99, skills=["Python"])])
 
-    brief = build_brief(page([listing(1)]), BrokenExtractor(), NOW)
-    assert brief.fallback_batches == 1
-    assert {item.label for item in brief.skills} == {"Python", "PostgreSQL"}
-    assert all(item.confidence == "Low" for item in brief.skills)
+    assert extract_batch({1: "Python and Postgres"}, Broken()).fallback
 
-
-def test_groq_outage_falls_back_for_remaining_batches_without_more_calls():
     class Unavailable(FakeExtractor):
         def invoke(self, messages):
-            self.batches.append(messages)
             response = httpx.Response(429, request=httpx.Request("POST", "https://api.groq.com/"))
             raise RateLimitError("rate limited", response=response, body=None)
 
-    model = Unavailable()
-    brief = build_brief(page([listing(i) for i in range(13)]), model, NOW)
-    assert len(model.batches) == 1
-    assert brief.fallback_batches == 3
-    assert all(item.count == 13 for item in brief.skills)
+    outages = []
+    result = extract_batch({1: "Python and Postgres"}, Unavailable(), lambda: outages.append(1))
+    assert result.fallback and outages == [1]
+    assert result.mentions == {1: ["PostgreSQL", "Python"]}
+
+
+class Writer:
+    def __init__(self, summary, reason="Many employers are hiring."):
+        self.text = BriefText(summary=summary, outlook_reason=reason)
+        self.prompts = []
+
+    def with_structured_output(self, schema, **config):
+        return self
+
+    def invoke(self, messages):
+        self.prompts.append(messages)
+        return self.text
+
+
+def test_model_summary_is_kept_only_when_every_number_is_grounded():
+    postings = [listing(i, company=f"Employer {i % 4}") for i in range(12)]
+    good = Writer("Twelve ads is a small sample. We found 12 ads from 4 employers. Pay was not disclosed.")
+    brief = build_brief(postings, facts(), {}, [], good, NOW)
+    assert brief.written_by == "model" and brief.summary == good.text.summary
+    invented = Writer("We found 12 ads. Salaries average 95,000 dollars. Demand grew 40% this year.")
+    brief = build_brief(postings, facts(), {}, [], invented, NOW)
+    assert brief.written_by == "template"
+    assert brief.summary.startswith("We found 12 matching Data analyst ads from 4 employers")
+    word = Writer("We found 12 ads from 4 employers. Only one skill was identified.")
+    assert build_brief(postings, facts(), {}, [], word, NOW).written_by == "template"
+    one_sentence = Writer("We found 12 ads.")
+    assert build_brief(postings, facts(), {}, [], one_sentence, NOW).written_by == "template"

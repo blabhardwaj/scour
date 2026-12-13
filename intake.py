@@ -1,11 +1,13 @@
-from typing import TypedDict
+from typing import Literal
 
-from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from locations import PLACES, normalise
+
+BROAD_ROLES = {"engineer", "developer", "analyst", "manager", "consultant", "associate", "specialist",
+               "designer", "any", "unsure"}
+VAGUE_PLACES = {"anywhere", "any", "unsure"}
 
 
 class Request(BaseModel):
@@ -13,6 +15,9 @@ class Request(BaseModel):
     role: str = Field(min_length=1, max_length=120)
     location: str = Field(min_length=1, max_length=120)
     place_id: str | None = Field(default=None, max_length=12)
+    seniority: Literal["entry", "mid", "senior", "lead"] | None = None
+    work_mode: Literal["onsite", "hybrid", "remote"] | None = None
+    currency: Literal["INR", "USD"] | None = None
 
     @model_validator(mode="after")
     def validate_place(self):
@@ -23,33 +28,21 @@ class Request(BaseModel):
         return self
 
 
-class Intake(TypedDict, total=False):
-    request: Request
-    questions: dict[str, str]
-    history: list[dict[str, str]]
-    question_history: list[dict[str, str]]
-    status: str
-
-
-def assess(state: Intake):
-    request = state["request"]
+def rule_questions(request, history):
+    answered = {key for round_answers in history for key in round_answers}
     questions = {}
-    if request.role.casefold() in {"engineer", "developer", "analyst", "any", "unsure"}:
+    if request.role.casefold() in BROAD_ROLES:
         questions["role"] = "Which specialisation? For example, civil engineer."
-    if request.location.casefold() in {"anywhere", "any", "unsure"}:
+    if request.location.casefold() in VAGUE_PLACES:
         questions["location"] = "Which city or region should the search cover?"
-    elif questions and (
-        (request.place_id and PLACES[request.place_id].kind == "region")
-        or (not request.place_id and not request.location.casefold().startswith("all of "))
-    ):
+    elif "location" not in answered and request.place_id and PLACES[request.place_id].kind == "region":
+        questions["location"] = "Search the whole region, or choose one city?"
+    elif questions and not request.place_id and not request.location.casefold().startswith("all of "):
         questions["location"] = "Confirm the location or narrow it to a city."
-    status = "ready"
-    if questions:
-        status = "edit" if len(state.get("history", [])) >= 2 else "clarify"
-    return {"questions": questions, "status": status}
+    return questions
 
 
-def clarify(state: Intake):
+def clarify(state):
     replies = interrupt(state["questions"])
     values = {k: replies[k] for k in state["questions"]}
     data = {**state["request"].model_dump(), **values}
@@ -64,16 +57,3 @@ def clarify(state: Intake):
         "history": [*prior_answers, values],
         "question_history": [*prior_questions, *({} for _ in range(missing_rounds)), state["questions"]],
     }
-
-
-def build_graph(checkpointer=None):
-    graph = StateGraph(Intake)
-    graph.add_node("assess", assess)
-    graph.add_node("clarify", clarify)
-    graph.add_edge(START, "assess")
-    graph.add_conditional_edges(
-        "assess", lambda state: state["status"],
-        {"clarify": "clarify", "edit": END, "ready": END},
-    )
-    graph.add_edge("clarify", "assess")
-    return graph.compile(checkpointer=checkpointer if checkpointer is not None else InMemorySaver())

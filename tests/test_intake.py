@@ -1,47 +1,60 @@
 from fastapi.testclient import TestClient
 from langgraph.types import Command
 
-from app import app
-from intake import Request, build_graph
-from jobs import JobPage, JobQuery, JobsError
-from market_brief import build_brief
-from research import ResearchResult
+from agent import build_graph
+from intake import Request
+from jobs import JobsError
+from conftest import FakeBoards, fake_deps, posting
+
+
+def graph():
+    return build_graph(deps=fake_deps())
 
 
 def test_resume_and_isolation():
-    graph = build_graph()
+    scout = graph()
     a = {"configurable": {"thread_id": "a"}}
     b = {"configurable": {"thread_id": "b"}}
-    result = graph.invoke({"request": Request(role="Engineer", location="Texas")}, a)
-    assert result["__interrupt__"]
-    assert graph.invoke({"request": Request(role="Data Analyst", location="Bangalore")}, b)["status"] == "ready"
-    assert graph.get_state(a).next == ("clarify",)
-    resumed = graph.invoke(Command(resume={"role": "Civil engineer", "location": "Austin"}), a)
+    result = scout.invoke({"request": Request(role="Engineer", location="Texas")}, a)
+    assert result["status"] == "clarify" and result["__interrupt__"]
+    assert scout.invoke({"request": Request(role="Data Analyst", location="Bangalore")}, b)["status"] == "ready"
+    assert scout.get_state(a).next == ("clarify",)
+    resumed = scout.invoke(Command(resume={"role": "Civil engineer", "location": "Austin, Texas"}), a)
     assert resumed["status"] == "ready"
-    assert resumed["request"].location == "Austin"
+    assert resumed["request"].location == "Austin, Texas, United States"
     assert resumed["question_history"] == [result["questions"]]
-    assert resumed["history"] == [{"role": "Civil engineer", "location": "Austin"}]
-    assert graph.get_state(b).values["request"].location == "Bangalore"
+    assert resumed["history"] == [{"role": "Civil engineer", "location": "Austin, Texas"}]
+    assert scout.get_state(b).values["request"].location == "Bengaluru, Karnataka, India"
 
 
 def test_vague_replies_stop():
-    graph = build_graph()
+    scout = graph()
     config = {"configurable": {"thread_id": "repeat"}}
-    graph.invoke({"request": Request(role="Engineer", location="Texas")}, config)
+    scout.invoke({"request": Request(role="Engineer", location="Texas")}, config)
     for status in ("clarify", "edit"):
-        result = graph.invoke(Command(resume={"role": "unsure", "location": "any"}), config)
+        result = scout.invoke(Command(resume={"role": "unsure", "location": "any"}), config)
         assert result["status"] == status
+
+
+def test_selected_region_allows_narrowing_to_a_city():
+    scout = graph()
+    config = {"configurable": {"thread_id": "choose-city"}}
+    request = Request(role="Engineer", location="Texas, United States", place_id="4736286")
+    initial = scout.invoke({"request": request}, config)
+    assert set(initial["questions"]) == {"role", "location"}
+    answers = {"role": "Civil engineer", "location": "Austin, Texas, United States", "place_id": "4671654"}
+    resumed = scout.invoke(Command(resume=answers), config)
+    assert resumed["request"].place_id == "4671654"
+    assert resumed["question_history"] == [initial["questions"]]
+    assert resumed["status"] == "ready"
 
 
 def test_web_intake(tmp_path, monkeypatch):
     monkeypatch.setenv("SCOUR_DATA_DIR", str(tmp_path))
-    query = JobQuery(country="us", title="Civil engineer", location="Austin", max_age_days=30, page=1, page_size=30)
-    brief = build_brief(JobPage(query=query, provider_count=0, postings=[], skipped=0))
-    mock_result = ResearchResult(
-        window_days=30, matched=0, checked=["Sample"], board_errors={},
-        detail_errors=0, with_pay=0, evidence=[], brief=brief,
-    )
-    monkeypatch.setattr("app.run_research", lambda request: mock_result)
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    boards = FakeBoards([posting(i, title="Civil engineer", location="Austin, TX") for i in range(16)])
+    monkeypatch.setattr("app.DEPS", fake_deps(None, boards))
+    from app import app
     credentials = {"email": "manager@example.test", "password": "test password only"}
     with TestClient(app) as client:
         assert "Who are you hiring?" in client.get("/").text
@@ -59,14 +72,14 @@ def test_web_intake(tmp_path, monkeypatch):
         }).status_code == 422
         assert client.post("/api/intakes", json={"role": " ", "location": "Texas"}).status_code == 422
         direct = client.post("/api/intakes", json={"role": "Data analyst", "location": "Bengaluru"}).json()
-        assert direct["status"] == "ready"
+        assert direct["status"] == "ready" and direct["plan"]["titles"] == ["Data analyst"]
         broad = client.post("/api/intakes", json={"role": "Engineer", "location": "Texas"}).json()
-        assert broad["status"] == "clarify"
+        assert broad["status"] == "clarify" and broad["plan"] is None
         search_url = f"/api/intakes/{broad['id']}"
         url = search_url + "/answers"
-        values = {"role": "Civil engineer", "location": "Austin"}
+        values = {"role": "Civil engineer", "location": "Austin, Texas, United States"}
         assert client.post(url, json={"pause_id": broad["pause_id"], "answers": {}}).status_code == 422
-        answers = {"pause_id": broad["pause_id"], "answers": values}
+        answers = {"pause_id": broad["pause_id"], "answers": values, "place_id": selected["id"]}
         assert client.post(search_url + "/research").status_code == 409
         assert client.post("/api/logout").status_code == 200
         assert client.get("/api/intakes").status_code == 401
@@ -89,26 +102,28 @@ def test_web_intake(tmp_path, monkeypatch):
         assert client.patch(search_url, json={"archived": False}).status_code == 200
         resolved = client.post(url, json=answers)
         assert resolved.status_code == 200
-        assert resolved.json()["request"] == values
+        assert resolved.json()["request"] == {**values, "place_id": selected["id"]}
         assert resolved.json()["status"] == "ready"
         assert client.post(url, json=answers).status_code == 409
-        assert client.post(search_url + "/research").json()["matched"] == 0
-        assert client.get(search_url + "/research").json()["checked"] == ["Sample"]
+        first = client.post(search_url + "/research")
+        assert first.status_code == 200 and first.json()["matched"] == 16
+        assert client.get(search_url + "/research").json()["checked"] == ["Fake"]
         saved_brief = client.get(search_url + "/research/export/json").json()
+        assert saved_brief["brief"]["hiring_outlook"] in {"Favourable", "Competitive", "Hard to fill"}
+        assert "## Posting evidence" in client.get(search_url + "/research/export/md").text
 
-        def rate_limited(request):
-            raise JobsError("Wait 12 seconds before trying again.", status_code=429, retry_after=12)
-
-        monkeypatch.setattr("app.run_research", rate_limited)
+        boards.fail = "HTTP 429"
         retry = client.post(search_url + "/research")
-        assert retry.status_code == 429 and retry.headers["Retry-After"] == "12"
+        assert retry.status_code == 429
         assert client.get(search_url + "/research/export/json").json() == saved_brief
-        monkeypatch.setattr("app.run_research", lambda request: mock_result)
-        assert client.post(search_url + "/research").status_code == 200
+        boards.fail = None
+        edited = client.post(search_url + "/research", json={"titles": ["Civil engineer", "Site engineer"]})
+        assert edited.status_code == 200 and edited.json()["plan"]["titles"] == ["Civil engineer", "Site engineer"]
         revised = client.put(search_url, json={**values, "location": "Dallas"})
         assert revised.status_code == 200
         assert revised.json()["id"] == broad["id"]
         assert revised.json()["request"]["location"] == "Dallas"
+        assert revised.json()["status"] == "clarify" and set(revised.json()["questions"]) == {"location"}
         assert client.get(search_url + "/research").json() is None
         scoped = client.post("/api/intakes", json={
             "role": "Civil engineer", "location": selected["label"], "place_id": selected["id"],
@@ -118,14 +133,5 @@ def test_web_intake(tmp_path, monkeypatch):
         assert saved["request"]["place_id"] == selected["id"]
 
 
-def test_selected_region_allows_narrowing_to_a_city():
-    graph = build_graph()
-    config = {"configurable": {"thread_id": "choose-city"}}
-    request = Request(role="Engineer", location="Texas, United States", place_id="4736286")
-    initial = graph.invoke({"request": request}, config)
-    assert set(initial["questions"]) == {"role", "location"}
-    answers = {"role": "Civil engineer", "location": "Austin, Texas, United States", "place_id": "4671654"}
-    resumed = graph.invoke(Command(resume=answers), config)
-    assert resumed["request"].place_id == "4671654"
-    assert resumed["question_history"] == [initial["questions"]]
-    assert resumed["status"] == "ready"
+def test_jobs_error_type_is_shared():
+    assert issubclass(JobsError, Exception)

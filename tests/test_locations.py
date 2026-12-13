@@ -14,7 +14,7 @@ def test_city_suggestions_distinguish_same_name_and_accept_aliases():
 def test_selected_city_filters_region_before_search_counts():
     place = PLACES["4671654"]
     query = JobQuery(country="us", title="Engineer", location=place.label,
-                     max_age_days=30, page=1, page_size=30)
+                     max_age_days=30)
     assert matching_location({"location": "Austin, TX"}, query, place) == "Austin, TX"
     assert matching_location({"location": "Austin, Minnesota"}, query, place) is None
     assert matching_location({"location": "Austin"}, query, place) is None
