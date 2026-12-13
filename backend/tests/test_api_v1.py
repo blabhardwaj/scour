@@ -19,8 +19,9 @@ def paused_run(client):
     return wait_for(client, created["run"]["id"])
 
 
-def owned_requests(scout_id, run_id, other_id, pause_id):
+def owned_requests(scout_id, run_id, other_id, pause_id, webhook_id):
     return {
+        ("DELETE", "/api/v1/webhooks/{webhook_id}"): ("DELETE", f"/api/v1/webhooks/{webhook_id}", None),
         ("GET", "/api/v1/scouts/{scout_id}"): ("GET", f"/api/v1/scouts/{scout_id}", None),
         ("PATCH", "/api/v1/scouts/{scout_id}"): ("PATCH", f"/api/v1/scouts/{scout_id}", {"archived": True}),
         ("POST", "/api/v1/scouts/{scout_id}/runs"): ("POST", f"/api/v1/scouts/{scout_id}/runs", None),
@@ -41,7 +42,7 @@ def owned_requests(scout_id, run_id, other_id, pause_id):
 OPEN = {("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/logout")}
 LISTS = {("GET", "/api/v1/scouts"), ("POST", "/api/v1/scouts"), ("GET", "/api/v1/inbox"),
          ("GET", "/api/v1/health/sources"), ("GET", "/api/v1/me"), ("PATCH", "/api/v1/me"),
-         ("GET", "/api/v1/places"), ("GET", "/api/v1/runs")}
+         ("GET", "/api/v1/places"), ("GET", "/api/v1/runs"), ("GET", "/api/v1/webhooks"), ("POST", "/api/v1/webhooks")}
 
 
 def v1_routes(client):
@@ -51,13 +52,15 @@ def v1_routes(client):
 
 
 def test_openapi_lists_every_v1_route_and_each_one_checks_ownership(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCOUR_WEBHOOK_ALLOW_PRIVATE", "1")
     with offline_client(tmp_path, monkeypatch) as client:
         register(client, "a@example.test")
         scout, run = first_scout(client)
         paused = paused_run(client)
+        hook = client.post("/api/v1/webhooks", json={"url": "http://127.0.0.1:9/hook"}).json()
         client.post("/api/v1/auth/logout")
         routes = v1_routes(client)
-        owned = owned_requests(scout["id"], run["id"], paused["id"], paused["pause"]["id"])
+        owned = owned_requests(scout["id"], run["id"], paused["id"], paused["pause"]["id"], hook["id"])
         assert routes == set(owned) | OPEN | LISTS
         for method, path, body in owned.values():
             assert client.request(method, path, json=body).status_code == 401, path
@@ -74,6 +77,7 @@ def test_openapi_lists_every_v1_route_and_each_one_checks_ownership(tmp_path, mo
         assert client.post("/api/v1/auth/login", json={"email": "a@example.test", "password": PASSWORD}).status_code == 200
         assert client.get(f"/api/v1/scouts/{scout['id']}").json()["archived"] is False
         assert client.get(f"/api/v1/runs/{paused['id']}").json()["status"] == "needs_input"
+        assert [item["id"] for item in client.get("/api/v1/webhooks").json()] == [hook["id"]]
 
 
 def test_scouts_list_detail_and_edit(tmp_path, monkeypatch):

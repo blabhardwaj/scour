@@ -38,9 +38,10 @@ def config_for(run_id, recorder=None, **settings):
 
 
 class RunService:
-    def __init__(self, sessions, graph, workers=2, broker=None):
+    def __init__(self, sessions, graph, workers=2, broker=None, webhooks=None):
         self.sessions = sessions
         self.broker = broker
+        self.webhooks = webhooks
         self.graph = graph
         self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scour-run")
         self.lock = Lock()
@@ -110,6 +111,12 @@ class RunService:
         if self.broker:
             self.broker.publish(run.id, {"type": "status", "status": run.status, "error_code": run.error_code,
                                          "error_message": run.error_message})
+        if self.webhooks:
+            try:
+                self.webhooks.run_changed(run.id, run.status)
+            except Exception as error:
+                log.exception("Webhook dispatch failed for run %s", run.id)
+                report_error(f"scour webhook dispatch failed for run {run.id}: {error!r}", error, "scour webhooks")
 
     def publish_step(self, run_id, record):
         if self.broker:

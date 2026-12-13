@@ -16,6 +16,7 @@ from scour.api import v1
 from scour.db.session import engine_for, sessions_for, upgrade
 from scour.runs.service import RunService
 from scour.trace.events import Broker
+from scour.webhooks import Deliverer
 
 
 load_dotenv(ROOT / ".env")
@@ -33,12 +34,15 @@ async def lifespan(app):
         saver = SqliteSaver(connection, serde=serializer())
         app.state.graph = build_graph(saver, DEPS)
         app.state.broker = Broker()
-        app.state.runs = RunService(app.state.sessions, app.state.graph, broker=app.state.broker)
+        app.state.webhooks = Deliverer(app.state.sessions, allow_private=os.getenv("SCOUR_WEBHOOK_ALLOW_PRIVATE") == "1")
+        app.state.runs = RunService(app.state.sessions, app.state.graph, broker=app.state.broker,
+                                    webhooks=app.state.webhooks)
         app.state.runs.recover()
         if (seconds := float(os.getenv("SCOUR_SCHEDULE_SECONDS", "600"))) > 0:
             app.state.runs.start_scheduler(seconds)
         yield
         app.state.runs.shutdown()
+        app.state.webhooks.shutdown()
     engine.dispose()
 
 

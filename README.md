@@ -126,6 +126,7 @@ Then fill in `.env`:
 | `SCOUR_FAKE_SOURCES` | `1` runs everything offline with fake job ads and a scripted model. Every brief made this way is demo data |
 | `KEEPSAKE_URL`, `KEEPSAKE_HOOK_TOKEN` | Optional. Sends internal run errors to a keepsake team |
 | `SCOUR_DATA_DIR` | Optional. Where the SQLite files go. Default `.local/` |
+| `SCOUR_WEBHOOK_ALLOW_PRIVATE` | Optional. `1` lets webhooks call local or private addresses, for trying the example receiver on your own machine |
 | `SCOUR_SCHEDULE_SECONDS` | Optional. How often the weekly-run check runs. Default `600`; `0` turns scheduled runs off |
 | `SCOUR_SECURE_COOKIE` | `1` marks the session cookie as HTTPS only. Use it behind HTTPS |
 
@@ -154,6 +155,12 @@ To try it with no keys and no network calls, start it with `SCOUR_FAKE_SOURCES=1
 | `.venv/Scripts/python.exe -m scour.probe boards` | Checks the job boards. `web` checks SerpApi and `groq` checks the model. It prints no keys |
 
 The API is under `/api/v1`, and FastAPI shows all routes at http://127.0.0.1:8504/docs. The main ones are `POST /scouts` (create a scout and start a run), `POST /runs/{id}/answers` (answer a pause), `GET /runs/{id}/events` (live progress), `GET /runs/{id}` (the brief with its claims), `GET /runs/{id}/steps` (the trace) and `GET /runs/{id}/postings` (every ad and what happened to it).
+
+**Webhooks.** `POST /api/v1/webhooks` with `{"url": "...", "events": ["run.completed"]}` registers a URL for `run.needs_input`, `run.completed` or `run.failed`. The answer includes a `secret`, shown only once. Each delivery is a JSON body with headers `x-scour-event`, `x-scour-timestamp` and `x-scour-signature: sha256=<HMAC-SHA256 of "timestamp.body" with the secret>`. Reject bodies older than 5 minutes. A failed delivery is tried 3 times, and the last result shows in `GET /api/v1/webhooks`. URLs that point at private or local addresses are refused unless `SCOUR_WEBHOOK_ALLOW_PRIVATE=1`, and redirects are not followed. [examples/webhook_receiver.py](examples/webhook_receiver.py) is a small receiver that checks the signature:
+
+```bash
+SCOUR_WEBHOOK_SECRET=<secret> python examples/webhook_receiver.py 8600
+```
 
 ## 7. Screenshots
 

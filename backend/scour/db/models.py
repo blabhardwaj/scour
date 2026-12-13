@@ -156,3 +156,17 @@ class SourceStatus(Base):
     last_ok: Mapped[str | None] = mapped_column(Text)
     last_error: Mapped[str | None] = mapped_column(Text)
     last_checked: Mapped[str] = mapped_column(Text)
+
+
+class Webhook(Base):
+    __tablename__ = "webhooks"
+    __table_args__ = (Index("webhooks_owner", "owner"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner: Mapped[str] = mapped_column(Text, ForeignKey("users.id"))
+    url: Mapped[str] = mapped_column(Text)
+    secret: Mapped[str] = mapped_column(Text)
+    events: Mapped[list[str]] = mapped_column(JSON)
+    created: Mapped[str] = mapped_column(Text)
+    last_sent: Mapped[str | None] = mapped_column(Text)
+    last_status: Mapped[int | None]
+    last_error: Mapped[str | None] = mapped_column(Text)

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import secrets
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -16,9 +17,10 @@ from scour.places import suggest
 from scour.analysis.changes import Changes, changes
 from scour.analysis.suggestions import SuggestionKey
 from scour.api.auth import Login, Registration, login_account, logout_account, register_account, session_user
-from scour.db.models import RUN_STATUSES, Brief, Claim, Posting, Run, Scout, SourceStatus, Step, Usage, User
+from scour.db.models import RUN_STATUSES, Brief, Claim, Posting, Run, Scout, SourceStatus, Step, Usage, User, Webhook
 from scour.runs.service import now
 from scour.trace.recorder import web_searches_this_month
+from scour.webhooks import EVENTS, check_url
 
 router = APIRouter(prefix="/api/v1")
 
@@ -783,3 +785,59 @@ def health_sources(request: HTTPRequest, user=Depends(session_user)):
                 "groq_tokens_today": tokens,
                 "failed_runs": [{**run_out(run), "role": scout.role, "location_label": scout.location_label}
                                 for run, scout in failed]}
+
+
+class WebhookIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=8, max_length=500)
+    events: list[Literal[EVENTS]] = Field(default=list(EVENTS), min_length=1)
+
+
+class WebhookOut(BaseModel):
+    id: str
+    url: str
+    events: list[str]
+    created: str
+    last_sent: str | None
+    last_status: int | None
+    last_error: str | None
+
+
+class WebhookCreated(WebhookOut):
+    secret: str
+
+
+def webhook_out(hook):
+    return {key: getattr(hook, key) for key in WebhookOut.model_fields}
+
+
+@router.post("/webhooks", status_code=201, response_model=WebhookCreated)
+def create_webhook(payload: WebhookIn, request: HTTPRequest, user=Depends(session_user)):
+    try:
+        url = check_url(payload.url.strip(), request.app.state.webhooks.allow_private)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    with request.app.state.sessions.begin() as session:
+        if session.scalar(select(func.count()).select_from(Webhook).where(Webhook.owner == user["id"])) >= 10:
+            raise HTTPException(409, "You can have at most 10 webhooks.")
+        hook = Webhook(id=str(uuid4()), owner=user["id"], url=url, secret=secrets.token_urlsafe(32),
+                       events=sorted(set(payload.events)), created=now())
+        session.add(hook)
+        return {**webhook_out(hook), "secret": hook.secret}
+
+
+@router.get("/webhooks", response_model=list[WebhookOut])
+def list_webhooks(request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        hooks = session.scalars(select(Webhook).where(Webhook.owner == user["id"]).order_by(Webhook.created)).all()
+        return [webhook_out(hook) for hook in hooks]
+
+
+@router.delete("/webhooks/{webhook_id}", status_code=204)
+def delete_webhook(webhook_id: str, request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions.begin() as session:
+        hook = session.get(Webhook, webhook_id)
+        if hook is None or hook.owner != user["id"]:
+            raise HTTPException(404, "Webhook not found.")
+        session.delete(hook)
+    return Response(status_code=204)
