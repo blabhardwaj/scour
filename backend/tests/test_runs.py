@@ -1,4 +1,5 @@
 import time
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
@@ -135,3 +136,28 @@ def test_runs_write_token_and_web_search_usage(tmp_path, monkeypatch):
             totals = dict(session.execute(select(Usage.provider, func.sum(Usage.units)).group_by(Usage.provider)).all())
         assert totals["serpapi"] == 1 and totals["groq"] > 0
         assert web_searches_this_month(sessions) == 1
+
+
+def test_internal_failures_are_reported_to_keepsake(tmp_path, monkeypatch):
+    import scour.report
+    sent = []
+    monkeypatch.setenv("KEEPSAKE_URL", "http://keepsake.test/")
+    monkeypatch.setenv("KEEPSAKE_HOOK_TOKEN", "hook")
+    monkeypatch.setattr(scour.report, "send", lambda target, log, source: sent.append((target, log, source)))
+    now = SimpleNamespace(Thread=lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args)))
+    monkeypatch.setattr(scour.report, "threading", now)
+    monkeypatch.setattr("scour.runs.service.Request.model_validate", lambda values: 1 / 0)
+    with offline_client(tmp_path, monkeypatch) as client:
+        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
+        failed = wait_for(client, run["id"])
+    assert failed["status"] == "failed" and failed["error_code"] == "internal"
+    assert len(sent) == 1
+    target, log, source = sent[0]
+    assert target == ("http://keepsake.test", "hook") and source == "scour run worker"
+    assert "ZeroDivisionError" in log and "Traceback" in log
+
+
+def test_reporting_is_off_without_keepsake_settings():
+    from scour.report import report_error
+    assert report_error("nothing to send here at all", background=False) is False

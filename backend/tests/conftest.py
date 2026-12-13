@@ -16,6 +16,8 @@ USAGE = {"input_tokens": 100, "output_tokens": 20}
 def isolated(monkeypatch):
     jobs.clear_cache()
     monkeypatch.delenv("SERPAPI_API_KEY", raising=False)
+    monkeypatch.setenv("KEEPSAKE_URL", "")
+    monkeypatch.setenv("KEEPSAKE_HOOK_TOKEN", "")
     yield
     jobs.clear_cache()
 

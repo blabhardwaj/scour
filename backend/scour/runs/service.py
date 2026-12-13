@@ -9,6 +9,7 @@ from scour.agent.graph import require_model_key, run_search
 from scour.agent.intake import Request
 from scour.analysis.brief import markdown
 from scour.db.models import Brief, Run, Scout
+from scour.report import report_error
 from scour.sources import JobsError
 from scour.trace.recorder import TraceRecorder
 
@@ -65,8 +66,9 @@ class RunService:
             self.advance(run_id, config, run.request_snapshot.get("titles"))
         except JobsError as error:
             self.fail(run_id, str(error.status_code), str(error))
-        except Exception:
+        except Exception as error:
             log.exception("Run %s failed", run_id)
+            report_error(f"scour run {run_id} stopped with an internal error: {error!r}", error, "scour run worker")
             self.fail(run_id, "internal", "The run stopped because of an internal error.")
 
     def recorder(self, run_id):
