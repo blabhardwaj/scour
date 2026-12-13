@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide-react";
 import { usePostings, useRunAgainWith, type Posting, type RunDetail } from "@/api/hooks";
 import type { Schemas } from "@/api/client";
 import { ConfidenceSignal } from "@/components/ConfidenceSignal";
+import { ClaimDrawer } from "@/components/run/ClaimDrawer";
 import { SieveBars } from "@/components/run/Live";
 import { cn } from "@/lib/cn";
 import { payBand, payRange, relativeTime } from "@/lib/format";
@@ -147,8 +148,9 @@ function Summary({ text, claims, onSelect }: { text: string; claims: Record<stri
   );
 }
 
-export function Answers({ scoutId, run, selected, onSelect }:
-  { scoutId: string; run: RunDetail; selected: string | null; onSelect: (key: string) => void }) {
+export function Answers({ scoutId, run, selected, drawer, onSelect, onOpen, onClose, onTrace }:
+  { scoutId: string; run: RunDetail; selected: string | null; drawer: boolean; onSelect: (key: string) => void;
+    onOpen: (key: string) => void; onClose: () => void; onTrace: () => void }) {
   const kept = usePostings(run.id, { fate: "kept", limit: 200 }).data?.items ?? [];
   const again = useRunAgainWith(scoutId);
   const brief = (run.brief?.brief ?? null) as Brief | null;
@@ -158,7 +160,7 @@ export function Answers({ scoutId, run, selected, onSelect }:
   const active = selected && claims[selected] ? selected : list[0]?.claim;
   return (
     <div className="flex flex-col gap-6">
-      <Summary text={brief.summary} claims={claims} onSelect={onSelect} />
+      <Summary text={brief.summary} claims={claims} onSelect={onOpen} />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_420px]">
         <section aria-labelledby="answers" className="min-w-0">
           <h2 id="answers" className="section-label mb-1 px-3">Answers · each links to its evidence</h2>
@@ -167,20 +169,21 @@ export function Answers({ scoutId, run, selected, onSelect }:
               const claim = claims[card.claim];
               const on = active === card.claim;
               return (
-                <li key={card.id} className="border-t border-hairline">
+                <li key={card.id} className={cn("grid gap-x-4 gap-y-2 border-t border-l-[3px] border-t-hairline px-3 py-4 sm:grid-cols-[150px_1fr_160px]",
+                  on ? "border-l-navy bg-hover" : "border-l-transparent hover:bg-hover")}>
                   <button type="button" onClick={() => onSelect(card.claim)} aria-pressed={on}
-                          className={cn("grid w-full gap-x-4 gap-y-2 border-l-[3px] px-3 py-4 text-left sm:grid-cols-[150px_1fr_160px]",
-                            on ? "border-navy bg-hover" : "border-transparent hover:bg-hover")}>
-                    <span className="section-label pt-1">{card.name}</span>
-                    <span className="min-w-0">
+                          className="grid gap-x-4 gap-y-2 text-left sm:col-span-2 sm:grid-cols-[150px_1fr]">
+                    <span className="section-label pt-1 text-left">{card.name}</span>
+                    <span className="min-w-0 text-left">
                       <span className="block text-[17px] font-semibold">{card.headline}</span>
                       <span className="block text-muted">{card.detail}</span>
                     </span>
-                    <span className="flex flex-col gap-1.5">
-                      {card.count && <span className="text-xs font-semibold tabular-nums">{card.count}</span>}
-                      <Squares kept={kept} ids={new Set(claims[card.squares]?.posting_ids ?? [])} />
-                      {claim && <ConfidenceSignal level={claim.confidence} />}
-                    </span>
+                  </button>
+                  <button type="button" onClick={() => onOpen(card.claim)} aria-label={`Open the evidence for ${card.name.toLowerCase()}`}
+                          className="flex flex-col items-start gap-1.5 rounded-md text-left hover:underline">
+                    {card.count && <span className="text-xs font-semibold tabular-nums">{card.count}</span>}
+                    <Squares kept={kept} ids={new Set(claims[card.squares]?.posting_ids ?? [])} />
+                    {claim && <ConfidenceSignal level={claim.confidence} />}
                   </button>
                 </li>
               );
@@ -207,6 +210,10 @@ export function Answers({ scoutId, run, selected, onSelect }:
         </section>
         <Lens claim={active ? claims[active] : undefined} kept={kept} funnel={run.funnel} />
       </div>
+      {drawer && selected && claims[selected] && (
+        <ClaimDrawer claimKey={selected} claim={claims[selected]} kept={kept} funnel={run.funnel}
+                     onClose={onClose} onTrace={onTrace} />
+      )}
       <p className="m-0 flex items-center gap-1 text-xs text-muted"><ExternalLink size={12} aria-hidden="true" />
         Every number comes from the {brief.matched_postings} kept ads. Squares open the original ad.</p>
     </div>

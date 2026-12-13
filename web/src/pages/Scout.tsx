@@ -74,7 +74,7 @@ export function Scout() {
         <div className="flex flex-wrap gap-2">
           {runs.length > 1 && (
             <select aria-label="Choose a run" value={chosen?.id} className="h-9 rounded-lg border border-line bg-white px-2.5"
-                    onChange={(event) => set({ run: event.target.value, claim: null })}>
+                    onChange={(event) => set({ run: event.target.value, claim: null, lens: null })}>
               {runs.map((item) => <option key={item.id} value={item.id}>Run {item.number}</option>)}
             </select>
           )}
@@ -120,7 +120,11 @@ export function Scout() {
           </div>
           <div role="tabpanel">
             {tab === "answers" && (detail ? <Answers scoutId={id} run={detail} selected={params.get("claim")}
-                                                     onSelect={(key) => set({ claim: key })} />
+                                                     drawer={params.get("lens") === "1"}
+                                                     onSelect={(key) => set({ claim: key, lens: null })}
+                                                     onOpen={(key) => set({ claim: key, lens: "1" })}
+                                                     onClose={() => set({ lens: null })}
+                                                     onTrace={() => set({ tab: "trace", lens: null })} />
               : <p className="text-muted">Loading…</p>)}
             {tab === "evidence" && <Evidence runId={chosen.id} />}
             {tab === "history" && <History scout={scout.data} selected={chosen.id}
