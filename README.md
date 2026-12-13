@@ -27,6 +27,10 @@ It's built with LangGraph and LangChain. The model makes the real decisions: whi
 | Open the brief | Demand, top employers, pay band (median and middle 50%), share of ads with pay, top skills, job board mix and one hiring outlook: Favourable, Competitive or Hard to fill |
 | Check any number | Each number is a claim with its formula and the ads behind it |
 | Look at the run's history | Every step is recorded with who decided it (model, rule or you), why, and what went in and out |
+| Run the same role again | A "what changed" strip: ads, median pay, outlook and top skills against the last run, plus a trend in History |
+| Compare two runs | Two briefs side by side, such as Bengaluru against Pune, with a warning when pay currency, window or role differ |
+| Turn on "Run weekly" for a role | A run starts every 7 days. Scheduled runs keep 40 web searches back for runs you start yourself, and run on employer boards only when fewer are left |
+| Check Sources | Board health per provider, web searches left this month, model tokens today and failed runs |
 | Download the brief | JSON and Markdown |
 
 **What it doesn't do yet (known limitations)**
@@ -122,6 +126,7 @@ Then fill in `.env`:
 | `SCOUR_FAKE_SOURCES` | `1` runs everything offline with fake job ads and a scripted model. Every brief made this way is demo data |
 | `KEEPSAKE_URL`, `KEEPSAKE_HOOK_TOKEN` | Optional. Sends internal run errors to a keepsake team |
 | `SCOUR_DATA_DIR` | Optional. Where the SQLite files go. Default `.local/` |
+| `SCOUR_SCHEDULE_SECONDS` | Optional. How often the weekly-run check runs. Default `600`; `0` turns scheduled runs off |
 | `SCOUR_SECURE_COOKIE` | `1` marks the session cookie as HTTPS only. Use it behind HTTPS |
 
 Keys stay in `.env`, which is ignored by Git. `.env.example` has no secrets.

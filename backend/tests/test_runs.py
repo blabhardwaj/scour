@@ -302,3 +302,60 @@ def test_runs_can_be_cancelled_while_waiting_or_working(tmp_path, monkeypatch):
         assert ended["status"] == "cancelled" and ended["brief"] is None
         last = client.get(f"/api/v1/runs/{busy['id']}/steps").json()[-1]
         assert last["kind"] == "run.finished" and last["title"] == "Run cancelled"
+
+
+def test_weekly_scouts_run_when_due_and_only_then(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    with offline_client(tmp_path, monkeypatch) as client:
+        register(client)
+        weekly = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru",
+                                                     "schedule": "weekly", "run": False}).json()["scout"]
+        client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Pune", "run": False})
+        parked = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Mumbai",
+                                                     "schedule": "weekly", "run": False}).json()["scout"]
+        client.patch(f"/api/v1/scouts/{parked['id']}", json={"archived": True})
+        service = client.app.state.runs
+        first = service.run_due()
+        assert len(first) == 1
+        run = wait_for(client, first[0])
+        assert run["status"] == "done" and run["trigger"] == "schedule" and run["scout_id"] == weekly["id"]
+        steps = client.get(f"/api/v1/runs/{run['id']}/steps").json()
+        assert steps[0]["kind"] == "run.scheduled" and steps[0]["title"] == "Weekly run started by the schedule."
+        assert service.run_due() == []
+        later = datetime.now(timezone.utc) + timedelta(days=7, minutes=1)
+        second = service.run_due(at=later)
+        assert len(second) == 1 and wait_for(client, second[0])["status"] == "done"
+        assert client.patch(f"/api/v1/scouts/{weekly['id']}", json={"schedule": None}).json()["schedule"] is None
+        assert service.run_due(at=later + timedelta(days=8)) == []
+        assert client.patch(f"/api/v1/scouts/{weekly['id']}", json={"schedule": "daily"}).status_code == 422
+
+
+def test_scheduled_runs_keep_web_searches_for_manual_runs(tmp_path, monkeypatch):
+    from scour.db.models import Usage
+    from scour.runs.service import SCHEDULE_WEB_RESERVE
+    with offline_client(tmp_path, monkeypatch) as client:
+        register(client)
+        client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru", "schedule": "weekly",
+                                            "run": False})
+        sessions = client.app.state.sessions
+        with sessions.begin() as session:
+            session.add(Usage(id="spent", day=now()[:10], provider="serpapi", run_id=None, units=240 - SCHEDULE_WEB_RESERVE))
+        run = wait_for(client, client.app.state.runs.run_due()[0])
+        assert run["status"] == "done"
+        steps = client.get(f"/api/v1/runs/{run['id']}/steps").json()
+        assert "Web search is off for this run" in steps[0]["title"]
+        assert not any(step["web_searches"] for step in steps)
+        assert "Google Jobs" not in run["brief"]["checked"]
+
+
+def test_the_scheduler_ticks_in_the_background(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        register(client)
+        client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru", "schedule": "weekly",
+                                            "run": False})
+        client.app.state.runs.start_scheduler(0.05)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not client.get("/api/v1/runs").json():
+            time.sleep(0.05)
+        runs = client.get("/api/v1/runs").json()
+        assert len(runs) == 1 and runs[0]["trigger"] == "schedule"

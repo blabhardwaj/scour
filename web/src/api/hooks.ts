@@ -85,6 +85,15 @@ export function useCreateScout() {
   });
 }
 
+export function useSchedule(scoutId: string) {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (schedule: "weekly" | null) =>
+      api<Schemas["ScoutOut"]>(`/api/v1/scouts/${scoutId}`, { method: "PATCH", body: { schedule } }),
+    onSuccess: () => Promise.all([["scout", scoutId], ["scouts"]].map((queryKey) => queries.invalidateQueries({ queryKey }))),
+  });
+}
+
 export function useAnswer() {
   const refresh = useRefreshRuns();
   return useMutation({

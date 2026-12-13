@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Download, RotateCw, Square, Columns2 } from "lucide-react";
-import { useCancelRun, useRun, useRunAgainWith, useRunEvents, useScout } from "@/api/hooks";
+import { useCancelRun, useRun, useRunAgainWith, useRunEvents, useSchedule, useScout } from "@/api/hooks";
 import { NeedsYou } from "@/components/NeedsYou";
 import { StatusDot } from "@/components/StatusDot";
 import { Answers } from "@/components/run/Answers";
@@ -17,6 +17,20 @@ const LIVE = new Set(["queued", "running"]);
 const ACTIVE = new Set(["queued", "running", "needs_input"]);
 const TABS = [["answers", "Answers"], ["evidence", "Evidence"], ["history", "History"], ["trace", "Trace"]] as const;
 type Tab = (typeof TABS)[number][0];
+
+function WeeklySwitch({ scoutId, weekly, last, archived }: { scoutId: string; weekly: boolean; last: string | null; archived: boolean }) {
+  const schedule = useSchedule(scoutId);
+  const next = last ? new Date(Math.max(Date.now(), new Date(last).getTime() + 7 * 86_400_000)) : null;
+  return (
+    <label className="mt-2 inline-flex items-center gap-2 text-muted">
+      <input type="checkbox" role="switch" checked={weekly} disabled={schedule.isPending || archived}
+             onChange={(event) => schedule.mutate(event.target.checked ? "weekly" : null)}
+             className="size-4 accent-navy" />
+      <span>Run weekly{weekly && next ? `, next about ${next.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}</span>
+      {schedule.error && <span role="alert" className="text-red">{schedule.error.message}</span>}
+    </label>
+  );
+}
 
 export function Scout() {
   const { id = "" } = useParams();
@@ -71,6 +85,8 @@ export function Scout() {
               {LIVE.has(status) && <span>· you can close this page, the run keeps going</span>}
             </p>
           ) : <p className="m-0 mt-0.5 text-muted">Not run yet.</p>}
+          <WeeklySwitch scoutId={id} weekly={scout.data.schedule === "weekly"}
+                        last={runs[0]?.created ?? null} archived={scout.data.archived} />
         </div>
         <div className="flex flex-wrap gap-2">
           {runs.length > 1 && (

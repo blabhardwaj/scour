@@ -31,6 +31,7 @@ class ScoutIn(BaseModel):
     seniority: Request.model_fields["seniority"].annotation = None
     work_mode: Request.model_fields["work_mode"].annotation = None
     currency: Request.model_fields["currency"].annotation = None
+    schedule: Literal["weekly"] | None = None
     run: bool = True
 
 
@@ -338,6 +339,7 @@ class ScoutPatch(BaseModel):
     seniority: Request.model_fields["seniority"].annotation = None
     work_mode: Request.model_fields["work_mode"].annotation = None
     currency: Request.model_fields["currency"].annotation = None
+    schedule: Literal["weekly"] | None = None
     archived: bool | None = None
 
 

@@ -1,22 +1,25 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
-from threading import Event, Lock
+from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from groq import APIConnectionError, APIStatusError
 from langgraph.types import Command
 from sqlalchemy import func, select
 
-from scour.agent.graph import RunCancelled, groq_failure, require_model_key
+from scour.agent.graph import MAX_WEB_CALLS, WEB_MONTHLY_STOP, RunCancelled, groq_failure, require_model_key
 from scour.agent.intake import Request
 from scour.analysis.brief import markdown
 from scour.db.models import Brief, Claim, Run, Scout, User
 from scour.report import report_error
 from scour.sources import JobsError
-from scour.trace.recorder import TraceRecorder
+from scour.trace.recorder import TraceRecorder, web_searches_this_month
 
 BRIEF_SCHEMA = 1
+SCHEDULE_DAYS = 7
+SCHEDULE_WEB_RESERVE = 40
+ACTIVE = ("queued", "running", "needs_input")
 
 log = logging.getLogger("scour.runs")
 
@@ -42,9 +45,10 @@ class RunService:
         self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scour-run")
         self.lock = Lock()
         self.cancels = {}
+        self.stopping = Event()
 
     def create(self, scout_id, trigger="user", titles=None, overrides=None, drop_preference=None,
-               from_suggestion=None):
+               from_suggestion=None, note=None):
         with self.sessions.begin() as session:
             scout = session.get(Scout, scout_id)
             approval = session.get(User, scout.owner).require_plan_approval
@@ -57,8 +61,41 @@ class RunService:
                                         "from_suggestion": from_suggestion},
                       plan=None, graph_thread_id=run_id, created=now())
             session.add(run)
+        if note:
+            self.recorder(run_id).step("run.scheduled", note, actor="rule", reason=note)
         self.pool.submit(self.execute, run_id)
         return run
+
+    def run_due(self, at=None):
+        at = at or datetime.now(timezone.utc)
+        cutoff = (at - timedelta(days=SCHEDULE_DAYS)).isoformat(timespec="milliseconds")
+        with self.sessions() as session:
+            scouts = session.scalars(select(Scout).where(Scout.schedule == "weekly", Scout.archived.is_(False))).all()
+            due = []
+            for scout in scouts:
+                latest = session.scalar(select(Run).where(Run.scout_id == scout.id).order_by(Run.number.desc()).limit(1))
+                if latest is None or (latest.status not in ACTIVE and latest.created <= cutoff):
+                    due.append(scout.id)
+        started = []
+        for scout_id in due:
+            left = WEB_MONTHLY_STOP - web_searches_this_month(self.sessions)
+            save = left < SCHEDULE_WEB_RESERVE + MAX_WEB_CALLS
+            note = ("Weekly run started by the schedule." + (
+                f" Web search is off for this run: {left} searches are left this month and {SCHEDULE_WEB_RESERVE} "
+                "are kept for runs you start yourself." if save else ""))
+            started.append(self.create(scout_id, trigger="schedule", overrides={"web_search": False} if save else None,
+                                       note=note).id)
+        return started
+
+    def start_scheduler(self, seconds):
+        def loop():
+            while not self.stopping.wait(seconds):
+                try:
+                    self.run_due()
+                except Exception as error:
+                    log.exception("Scheduler tick failed")
+                    report_error(f"scour scheduler tick failed: {error!r}", error, "scour scheduler")
+        Thread(target=loop, name="scour-schedule", daemon=True).start()
 
     def update(self, run_id, **values):
         with self.sessions.begin() as session:
@@ -197,4 +234,5 @@ class RunService:
         return fresh
 
     def shutdown(self):
+        self.stopping.set()
         self.pool.shutdown(wait=False, cancel_futures=True)

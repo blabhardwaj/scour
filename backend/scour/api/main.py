@@ -35,6 +35,8 @@ async def lifespan(app):
         app.state.broker = Broker()
         app.state.runs = RunService(app.state.sessions, app.state.graph, broker=app.state.broker)
         app.state.runs.recover()
+        if (seconds := float(os.getenv("SCOUR_SCHEDULE_SECONDS", "600"))) > 0:
+            app.state.runs.start_scheduler(seconds)
         yield
         app.state.runs.shutdown()
     engine.dispose()

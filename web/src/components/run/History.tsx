@@ -51,7 +51,7 @@ export function History({ scout, selected, onSelect }:
                 <td className="px-3 py-2.5">
                   <button type="button" onClick={() => onSelect(run.id)} aria-current={run.id === selected}
                           className="font-semibold text-navy underline-offset-2 hover:underline">Run {run.number}</button>
-                  <span className="block text-xs text-muted">{run.trigger === "suggestion" ? "From a suggestion" : "Started by you"}</span>
+                  <span className="block text-xs text-muted">{run.trigger === "suggestion" ? "From a suggestion" : run.trigger === "schedule" ? "Weekly schedule" : "Started by you"}</span>
                 </td>
                 <td className="px-3 py-2.5 text-muted">{relativeTime(run.started ?? run.created)}{took ? ` · ${took}` : ""}</td>
                 <td className="num px-3 py-2.5 font-semibold">{run.summary.ads ?? "—"}</td>

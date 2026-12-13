@@ -840,6 +840,8 @@ export interface components {
             work_mode?: ("onsite" | "hybrid" | "remote") | null;
             /** Currency */
             currency?: ("INR" | "USD") | null;
+            /** Schedule */
+            schedule?: "weekly" | null;
             /**
              * Run
              * @default true
@@ -915,6 +917,8 @@ export interface components {
             work_mode?: ("onsite" | "hybrid" | "remote") | null;
             /** Currency */
             currency?: ("INR" | "USD") | null;
+            /** Schedule */
+            schedule?: "weekly" | null;
             /** Archived */
             archived?: boolean | null;
         };
