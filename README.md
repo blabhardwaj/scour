@@ -109,12 +109,14 @@ You need Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 22 or newer, and
 git clone https://github.com/blabhardwaj/scour.git
 cd scour
 uv venv --python 3.12 .venv
-uv pip install --python .venv/Scripts/python.exe -e "backend[dev]"
+uv pip install -r requirements.txt -e backend
 cp .env.example .env
 cd web && npm install && npm run build && cd ..
 ```
 
-On macOS or Linux the Python path is `.venv/bin/python` instead of `.venv/Scripts/python.exe`.
+`requirements.txt` pins every package, with markers for the few that differ by platform. It is generated from `backend/pyproject.toml` with `uv pip compile backend/pyproject.toml --extra dev --universal -o requirements.txt`. Plain pip works too: `pip install -r requirements.txt -e backend`.
+
+The commands below use `python` from the virtual environment. Activate it first: `source .venv/bin/activate` on macOS or Linux, `.venv\Scripts\activate` on Windows.
 
 Then fill in `.env`:
 
@@ -135,7 +137,7 @@ Keys stay in `.env`, which is ignored by Git. `.env.example` has no secrets.
 ## 6. Run it
 
 ```bash
-.venv/Scripts/python.exe -m uvicorn scour.api.main:app --host 127.0.0.1 --port 8504
+python -m uvicorn scour.api.main:app --host 127.0.0.1 --port 8504
 ```
 
 Open http://127.0.0.1:8504 and create an account (the password needs 12 or more characters). Then try the two paths from the assessment:
@@ -147,12 +149,12 @@ To try it with no keys and no network calls, start it with `SCOUR_FAKE_SOURCES=1
 
 | Command | What it does |
 |---|---|
-| `cd backend && ../.venv/Scripts/python.exe -m pytest -q` | Runs the backend tests |
+| `cd backend && python -m pytest -q` | Runs the backend tests |
 | `cd web && npm run dev` | Starts the dashboard with hot reload on port 5180, sending `/api` to port 8504 |
 | `cd web && npm run build` | Type checks and builds the dashboard into `web/dist`, which FastAPI serves |
 | `cd web && npm run e2e` | Runs the two browser flows against an offline server on port 8517 with a fresh data folder. Run `npm run build` first, and the first time also `npx playwright install chromium` |
 | `cd web && npm run api-types` | Regenerates the TypeScript API types from the running server |
-| `.venv/Scripts/python.exe -m scour.probe boards` | Checks the job boards. `web` checks SerpApi and `groq` checks the model. It prints no keys |
+| `python -m scour.probe boards` | Checks the job boards. `web` checks SerpApi and `groq` checks the model. It prints no keys |
 
 The API is under `/api/v1`. [docs/API.md](docs/API.md) walks through it from sign-in to the brief, with an example client, and FastAPI shows all routes at http://127.0.0.1:8504/docs. The main ones are `POST /scouts` (create a scout and start a run), `POST /runs/{id}/answers` (answer a pause), `GET /runs/{id}/events` (live progress), `GET /runs/{id}` (the brief with its claims), `GET /runs/{id}/steps` (the trace) and `GET /runs/{id}/postings` (every ad and what happened to it).
 

@@ -22,7 +22,7 @@ jobs:
       - name: Install the backend
         run: |
           uv venv .venv --python 3.12
-          uv pip install --python .venv/bin/python -e "backend[dev]"
+          uv pip install --python .venv/bin/python -r requirements.txt -e backend
 
       - name: Lint
         run: uvx ruff check --select F backend/scour backend/tests examples --exclude backend/scour/sources/__init__.py
