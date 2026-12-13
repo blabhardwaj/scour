@@ -19,6 +19,8 @@ COUNTRY_NAMES = {"in": {"in", "ind", "india"}, "us": {"us", "usa", "united state
 GENERIC_WORDS = {"senior", "sr", "junior", "jr", "lead", "staff", "principal", "i", "ii", "iii", "iv"}
 CACHE_SECONDS = 600
 DESCRIPTION_LIMIT = 4000
+STATED_MODES = {"remote": "remote", "hybrid": "hybrid", "onsite": "onsite", "on-site": "onsite", "on site": "onsite",
+                "in office": "onsite", "office": "onsite"}
 _cache = {}
 _cache_lock = Lock()
 
@@ -60,6 +62,7 @@ class JobPosting(BaseModel):
     via: str | None = None
     date_estimated: bool = False
     undated: bool = False
+    work_mode: Literal["onsite", "hybrid", "remote"] | None = None
 
 
 FATES = ("kept", "title_mismatch", "location_mismatch", "too_old", "seniority_mismatch", "work_mode_mismatch",
@@ -209,7 +212,7 @@ def to_posting(item, company, query, start, place=None):
     return JobPosting(
         id=canonical, title=title, location=location, company=company,
         created=date, url=canonical, snippet=snippet[:DESCRIPTION_LIMIT] if snippet else None,
-        pay=compensation(item),
+        pay=compensation(item), work_mode="remote" if item.get("isRemote") else stated_mode(item.get("workplaceType")),
     )
 
 
@@ -241,3 +244,7 @@ def fetch_jobs(client, url, params, key="jobs"):
 def clear_cache():
     with _cache_lock:
         _cache.clear()
+
+
+def stated_mode(value):
+    return STATED_MODES.get(" ".join(str(value or "").replace("_", " ").split()).casefold())

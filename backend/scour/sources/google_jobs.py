@@ -121,4 +121,5 @@ class GoogleJobs:
             date_estimated=not undated, undated=undated, url=url._replace(fragment="").geturl(),
             snippet=(item.get("description") or "")[:DESCRIPTION_LIMIT] or None,
             pay=pay_from_text(details.get("salary"), query.country),
+            work_mode="remote" if details.get("work_from_home") else None,
         )

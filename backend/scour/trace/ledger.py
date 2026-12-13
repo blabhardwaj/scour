@@ -1,13 +1,22 @@
 from datetime import timedelta
+import re
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from scour.sources import FATES, tokens, title_matches
+from scour.sources.base import DESCRIPTION_LIMIT
 from scour.analysis.titles import group_key
 
 SENIORITY_WORDS = {"lead": {"lead", "principal", "staff", "head"}, "senior": {"senior", "sr", "iii"},
                    "entry": {"junior", "jr", "intern", "graduate", "trainee", "entry", "fresher"}}
-WORK_MODES = (("remote", "remote"), ("hybrid", "hybrid"), ("on-site", "onsite"), ("onsite", "onsite"),
-              ("in office", "onsite"))
+YEARS = re.compile(r"(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}\s*)?\+?\s*(?:years?|yrs?)\b[^.]{0,40}?experience"
+                   r"|experience[^.]{0,20}?(\d{1,2})\s*\+?\s*(?:years?|yrs?)", re.I)
+TITLE_MODES = (("remote", "remote"), ("hybrid", "hybrid"), ("on-site", "onsite"), ("onsite", "onsite"),
+               ("in office", "onsite"), ("in-office", "onsite"))
+TEXT_MODES = ((r"\b(?:not|no|non)[- ](?:an? )?(?:fully )?remote\b", "onsite"),
+              (r"\bhybrid (?:role|work|model|schedule|position)\b", "hybrid"),
+              (r"\b(?:fully|100%) remote\b|\bremote[- ](?:first|role|position|friendly)\b|\bwork from home\b",
+               "remote"),
+              (r"\b(?:fully )?on-?site\b|\bin[- ]office\b|\bwork from (?:the )?office\b", "onsite"))
 MODE_WORDS = {"remote": "Remote", "hybrid": "Hybrid", "onsite": "On-site"}
 DROPPED_LIMIT = 500
 STAGES = (("found", None), ("right title", ("unparseable", "title_mismatch")), ("right place", ("location_mismatch",)),
@@ -15,14 +24,43 @@ STAGES = (("found", None), ("right title", ("unparseable", "title_mismatch")), (
           ("unique", ("duplicate",)))
 
 
-def seniority_of(title):
+def years_level(text):
+    found = YEARS.search(text or "")
+    if not found:
+        return None, None
+    years = int(found.group(1) or found.group(2))
+    return ("entry" if years < 2 else "mid" if years < 5 else "senior" if years < 10 else "lead"), years
+
+
+def seniority_of(title, text=None):
     words = tokens(title)
-    return next((level for level, markers in SENIORITY_WORDS.items() if words & markers), None)
+    level = next((level for level, markers in SENIORITY_WORDS.items() if words & markers), None)
+    return level or years_level(text)[0]
 
 
 def work_mode_of(posting):
-    text = " ".join(part for part in (posting.title, posting.location, (posting.snippet or "")[:600]) if part).casefold()
-    return next((mode for marker, mode in WORK_MODES if marker in text), None)
+    if posting.work_mode:
+        return posting.work_mode
+    heading = " ".join(part for part in (posting.title, posting.location) if part).casefold()
+    if found := next((mode for marker, mode in TITLE_MODES if marker in heading), None):
+        return found
+    text = (posting.snippet or "")[:DESCRIPTION_LIMIT]
+    return next((mode for pattern, mode in TEXT_MODES if re.search(pattern, text, re.I)), None)
+
+
+def unknown_preferences(postings, request):
+    counts = {}
+    if request.seniority:
+        counts["seniority"] = sum(seniority_of(posting.title, posting.snippet) is None for posting in postings)
+    if request.work_mode:
+        counts["work_mode"] = sum(work_mode_of(posting) is None for posting in postings)
+    return counts
+
+
+def seniority_reason(posting, level, wanted):
+    if next((name for name, markers in SENIORITY_WORDS.items() if tokens(posting.title) & markers), None):
+        return f"Title says {level}; scout asks for {wanted}"
+    return f"Asks for {years_level(posting.snippet)[1]}+ years ({level}); scout asks for {wanted}"
 
 
 def judge(posting, plan, request, now):
@@ -30,9 +68,9 @@ def judge(posting, plan, request, now):
         return "too_old", f"Posted {(now - posting.created).days} days ago; window {plan.window_days}"
     if not any(title_matches(title, posting.title) for title in plan.titles):
         return "title_mismatch", f"Title '{posting.title}' matches none of {', '.join(plan.titles)}"
-    level = seniority_of(posting.title)
+    level = seniority_of(posting.title, posting.snippet)
     if request.seniority and level and level != request.seniority:
-        return "seniority_mismatch", f"Title says {level}; scout asks for {request.seniority}"
+        return "seniority_mismatch", seniority_reason(posting, level, request.seniority)
     mode = work_mode_of(posting)
     if request.work_mode and mode and mode != request.work_mode:
         return "work_mode_mismatch", f"{MODE_WORDS[mode]}; scout asks for {MODE_WORDS[request.work_mode].lower()}"
@@ -50,7 +88,7 @@ def posting_row(posting, fate, reason=None, step=None, duplicate_of=None):
             "created": posting.created.isoformat(), "date_estimated": posting.date_estimated,
             "undated": posting.undated, "snippet": posting.snippet,
             "pay": posting.pay.model_dump() if posting.pay else None, "work_mode": work_mode_of(posting),
-            "seniority": seniority_of(posting.title), "fate": fate, "fate_reason": reason,
+            "seniority": seniority_of(posting.title, posting.snippet), "fate": fate, "fate_reason": reason,
             "duplicate_of": duplicate_of, "found_by_step": step}
 
 

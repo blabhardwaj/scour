@@ -72,6 +72,7 @@ class RunFacts(BaseModel):
     broadened: list[str] = Field(default_factory=list)
     below_minimum: bool = False
     currency: str | None = None
+    unknown_preferences: dict[str, int] = Field(default_factory=dict)
 
 
 class MarketBrief(BaseModel):
@@ -420,6 +421,10 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
     if facts.source_errors:
         notes.append("Sources unavailable during this run: " + ", ".join(
             f"{name} ({error})" for name, error in sorted(facts.source_errors.items())) + ".")
+    for preference, unknown in facts.unknown_preferences.items():
+        if unknown:
+            notes.append(f"{plural(unknown, 'kept ad')} did not state the {preference.replace('_', ' ')}, "
+                         "so they were kept.")
     if facts.detail_errors:
         notes.append(f"Pay detail requests failed for {facts.detail_errors} listings.")
     if undated := sum(job.undated for job in postings):

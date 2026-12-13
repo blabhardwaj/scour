@@ -22,7 +22,7 @@ from scour.agent.llm import Meter, structured, tool_calls
 from scour.sources import (GENERIC_WORDS, Ashby, GoogleJobs, Greenhouse, JobPage, JobPosting, JobQuery, JobsError, Lever,
                            PayRange, http_client, search_boards, serpapi_key, tokens)
 from scour.places import PLACES, normalise, resolve_exact
-from scour.trace.ledger import dropped_row, funnel, judge, ledger_id, posting_row
+from scour.trace.ledger import dropped_row, funnel, judge, ledger_id, posting_row, unknown_preferences
 from scour.trace.recorder import recorder_of
 from scour.analysis.brief import BatchResult, MarketBrief, RunFacts, build_brief, extract_batch, redact
 from scour.sources.base import DESCRIPTION_LIMIT
@@ -691,6 +691,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         recorder.step("filter.applied", f"Kept {len(postings)} of {sum(counts.values())} ads seen; reading skills "
                       f"from {len(analysed)}", actor="rule",
                       output={"fates": dict(counts), "dropped": dropped, "kept": len(postings),
+                              "unknown": unknown_preferences(postings, state["request"]),
                               "analysed": len(analysed), "funnel": funnel(counts, len(analysed))})
         return {"selected": [posting.id for posting in postings], "analysed": analysed, "batches": None}
 
@@ -733,7 +734,8 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                          window_days=current.window_days, sources=boards, source_errors=source_errors,
                          detail_errors=state.get("detail_errors", 0), rounds=state.get("round", 0),
                          broadened=state.get("broadened", []), currency=request.currency,
-                         below_minimum=len(postings) < current.minimum)
+                         below_minimum=len(postings) < current.minimum,
+                         unknown_preferences=unknown_preferences(postings, request))
         meter = Meter()
         run_key = getattr(recorder_of(config), "run_id", "memory")
         brief = build_brief(postings, facts, state.get("batches", {}), state.get("analysed", []),

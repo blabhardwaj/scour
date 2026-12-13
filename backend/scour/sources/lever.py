@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from .base import DESCRIPTION_LIMIT, JobPosting, PayRange, fetch_jobs, https_url, matching_location, screen
+from .base import DESCRIPTION_LIMIT, stated_mode, JobPosting, PayRange, fetch_jobs, https_url, matching_location, screen
 from .ashby import Ashby
 
 
@@ -45,4 +45,5 @@ class Lever(Ashby):
             id=f"lever:{slug}:{item['id']}", source="Lever", title=title, location=location,
             company=self.employers[slug], created=date, url=url._replace(fragment="").geturl(),
             snippet=snippet[:DESCRIPTION_LIMIT] if snippet else None, pay=pay,
+            work_mode=stated_mode(item.get("workplaceType")),
         )
