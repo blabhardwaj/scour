@@ -25,6 +25,7 @@ from scour.places import PLACES, normalise, resolve_exact
 from scour.trace.ledger import dropped_row, funnel, judge, ledger_id, posting_row
 from scour.trace.recorder import recorder_of
 from scour.analysis.brief import BatchResult, MarketBrief, RunFacts, build_brief, extract_batch, redact
+from scour.sources.base import DESCRIPTION_LIMIT
 
 MAX_BROADENING = 2
 MAX_CALLS_PER_ROUND = 4
@@ -152,6 +153,7 @@ class Scout(TypedDict, total=False):
 class BatchTask(TypedDict):
     batch_id: int
     excerpts: dict[int, str]
+    full: dict[int, str]
 
 
 def default_model():
@@ -695,8 +697,10 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
     def dispatch(state: Scout):
         postings = [state["postings"][key] for key in state["selected"]]
         excerpts = {i: text for i in state["analysed"] if (text := redact(postings[i - 1].snippet or ""))}
+        full = {i: redact(postings[i - 1].snippet or "", DESCRIPTION_LIMIT) for i in excerpts}
         items = list(excerpts.items())
-        sends = [Send("skills", {"batch_id": n, "excerpts": dict(items[offset:offset + BATCH_SIZE])})
+        sends = [Send("skills", {"batch_id": n, "excerpts": dict(items[offset:offset + BATCH_SIZE]),
+                                 "full": {i: full[i] for i, _ in items[offset:offset + BATCH_SIZE]}})
                  for n, offset in enumerate(range(0, len(items), BATCH_SIZE))]
         return sends or "write_brief"
 
@@ -704,7 +708,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         stop_if_cancelled(config)
         model = None if deps.outage.is_set() else deps.model()
         meter = Meter()
-        batch = extract_batch(task["excerpts"], model, deps.outage.set, meter)
+        batch = extract_batch(task["excerpts"], model, deps.outage.set, meter, task.get("full"))
         found = {skill.casefold() for skills_ in batch.mentions.values() for skill in skills_}
         recorder_of(config).step("skills.batch", f"Read skills, batch {task['batch_id'] + 1}: {len(task['excerpts'])} "
                                  f"ads, {len(found)} skills" + (" (keyword fallback)" if batch.fallback else ""),

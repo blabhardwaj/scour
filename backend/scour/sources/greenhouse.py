@@ -2,7 +2,7 @@ from datetime import datetime
 from html import unescape
 import re
 
-from .base import JobPosting, PayRange, fetch_jobs, https_url, matching_location, screen
+from .base import DESCRIPTION_LIMIT, JobPosting, PayRange, fetch_jobs, https_url, matching_location, screen
 from .ashby import Ashby
 
 
@@ -47,7 +47,7 @@ class Greenhouse(Ashby):
         return JobPosting(
             id=f"greenhouse:{slug}:{item['id']}", source="Greenhouse",
             title=title, location=location, company=self.employers[slug], created=date,
-            url=url._replace(fragment="").geturl(), snippet=text[:1800] or None, pay=None,
+            url=url._replace(fragment="").geturl(), snippet=text[:DESCRIPTION_LIMIT] or None, pay=None,
         )
 
     def fetch_pay(self, posting):

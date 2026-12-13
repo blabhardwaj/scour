@@ -18,6 +18,7 @@ LOCATION_ALIASES = {"bangalore": "bengaluru", "tx": "texas"}
 COUNTRY_NAMES = {"in": {"in", "ind", "india"}, "us": {"us", "usa", "united states"}}
 GENERIC_WORDS = {"senior", "sr", "junior", "jr", "lead", "staff", "principal", "i", "ii", "iii", "iv"}
 CACHE_SECONDS = 600
+DESCRIPTION_LIMIT = 4000
 _cache = {}
 _cache_lock = Lock()
 
@@ -207,7 +208,7 @@ def to_posting(item, company, query, start, place=None):
     snippet = item.get("descriptionPlain")
     return JobPosting(
         id=canonical, title=title, location=location, company=company,
-        created=date, url=canonical, snippet=snippet[:1800] if snippet else None,
+        created=date, url=canonical, snippet=snippet[:DESCRIPTION_LIMIT] if snippet else None,
         pay=compensation(item),
     )
 

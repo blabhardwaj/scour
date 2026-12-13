@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from html import escape
 import json
@@ -12,22 +12,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from scour.agent.llm import structured
 from scour.analysis.claims import Claim, ClaimBook, Confidence
+from scour.analysis.skills import canonical, found_in
 from scour.analysis.titles import group_titles
 
 Outlook = Literal["Favourable", "Competitive", "Hard to fill"]
-SKILL_ALIASES = {
-    "aws": "AWS", "amazon web services": "AWS", "gcp": "Google Cloud",
-    "google cloud platform": "Google Cloud", "google cloud": "Google Cloud",
-    "js": "JavaScript", "javascript": "JavaScript", "ts": "TypeScript",
-    "typescript": "TypeScript", "postgres": "PostgreSQL", "postgresql": "PostgreSQL",
-    "sql": "SQL", "python": "Python", "java": "Java", "excel": "Excel", "ms excel": "Excel",
-    "microsoft excel": "Excel", "power bi": "Power BI", "powerbi": "Power BI", "tableau": "Tableau",
-    "docker": "Docker", "kubernetes": "Kubernetes", "k8s": "Kubernetes", "git": "Git", "react": "React",
-    "reactjs": "React", "react.js": "React", "node.js": "Node.js", "nodejs": "Node.js",
-    "ai": "AI", "artificial intelligence": "AI", "ml": "Machine learning", "machine learning": "Machine learning",
-    "ms sql": "SQL Server", "sql server": "SQL Server", "gen ai": "Generative AI", "genai": "Generative AI",
-    "generative ai": "Generative AI",
-}
+EXCERPT_LIMIT = 600
 PERIOD_WORDS = {"1 YEAR": "year", "1 HOUR": "hour", "1 MONTH": "month"}
 
 
@@ -131,17 +120,13 @@ def contains(text, phrase):
     return bool(re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text, re.IGNORECASE))
 
 
-def redact(text):
+def redact(text, limit=EXCERPT_LIMIT):
     text = re.sub(r"https?://\S+|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b", " ", text, flags=re.I)
     text = re.sub(r"(?<!\w)(?:\+?\d[ ().-]*){10,15}(?!\w)", " ", text)
-    return " ".join(text.split())[:600]
+    return " ".join(text.split())[:limit]
 
 
-def local_mentions(text):
-    return [alias for alias in SKILL_ALIASES if contains(text, alias)]
-
-
-def extract_batch(batch, model, on_outage=None, meter=None):
+def extract_batch(batch, model, on_outage=None, meter=None, full=None):
     prediction = None
     if model is not None:
         try:
@@ -164,7 +149,7 @@ def extract_batch(batch, model, on_outage=None, meter=None):
             prediction = None
     fallback = prediction is None
     if fallback:
-        prediction = SkillBatch(postings=[Mentions(posting_id=i, skills=local_mentions(text))
+        prediction = SkillBatch(postings=[Mentions(posting_id=i, skills=found_in(text))
                                           for i, text in batch.items()])
     mentions = {}
     for item in prediction.postings:
@@ -172,8 +157,13 @@ def extract_batch(batch, model, on_outage=None, meter=None):
         for skill in item.skills[:6]:
             skill = " ".join(skill.split())
             if 1 < len(skill) <= 50 and contains(batch[item.posting_id], skill):
-                label = SKILL_ALIASES.get(skill.casefold(), skill)
+                known = canonical(skill)
+                if known and known.category == "soft":
+                    continue
+                label = known.name if known else skill
                 verified.setdefault(label.casefold(), label)
+        for label in found_in((full or {}).get(item.posting_id) or batch[item.posting_id]):
+            verified.setdefault(label.casefold(), label)
         mentions[item.posting_id] = sorted(verified.values())
     return BatchResult(mentions=mentions, fallback=fallback)
 
@@ -366,22 +356,28 @@ def claims_for(postings, facts, batches, analysed, ids, now):
              unit="batches", numerator=failed, denominator=len(batches),
              formula="Batches where the model failed and keyword matching was used", confidence="High",
              confidence_reason="Counted directly")
-    evidence, labels = defaultdict(set), {}
+    evidence, spellings = defaultdict(set), defaultdict(Counter)
     for result in batches.values():
         for posting_id, skills in result.mentions.items():
             for skill in skills:
                 evidence[skill.casefold()].add(posting_id)
-                labels.setdefault(skill.casefold(), skill)
+                spellings[skill.casefold()][skill] += 1
+    labels = {key: known.name if (known := canonical(key)) else
+              max(forms.items(), key=lambda item: (item[1], sum(map(str.isupper, item[0])), item[0]))[0]
+              for key, forms in spellings.items()}
+    evidence = {key: ids for key, ids in evidence.items() if canonical(labels[key]) or len(ids) >= 2}
     skill_partial = partial or bool(failed)
     skill_keys = []
     for name, indices in sorted(evidence.items(), key=lambda item: (-len(item[1]), item[0]))[:8]:
+        known = canonical(labels[name])
         skill_keys.append(book.add(
             book.unique("skill", labels[name]), label=labels[name], value=len(indices), unit="ads",
             numerator=len(indices), denominator=skill_postings,
             formula=f"Ads that mention {labels[name]} ÷ ads read for skills",
             confidence=confidence(len(indices), skill_postings, partial=skill_partial, capped=True),
             confidence_reason=share_reason(len(indices), skill_postings, skill_partial),
-            caveats=caveats + (["Some batches used keyword matching"] if failed else []),
+            caveats=caveats + (["Some batches used keyword matching"] if failed else [])
+            + ([] if known else [f"Not in the skill list; kept because {len(indices)} ads mention it"]),
             posting_ids=refs(sorted(indices))))
     hiring, rule_reason = outlook(count, len(employers), len(recent), facts)
     outlook_confidence = "Low" if count < 10 or partial or facts.broadened else (

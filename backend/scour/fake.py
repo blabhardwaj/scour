@@ -4,7 +4,8 @@ import json
 from types import SimpleNamespace
 
 from scour.agent.graph import Deps
-from scour.analysis.brief import BriefText, Mentions, SkillBatch, local_mentions
+from scour.analysis.brief import BriefText, Mentions, SkillBatch
+from scour.analysis.skills import found_in
 from scour.sources import JobPage, JobPosting, PayRange
 
 COMPANIES = ["Northwind Labs", "Bluefin Systems", "Cedar Analytics", "Harbor Health", "Kestrel Pay", "Lumen Retail",
@@ -99,7 +100,7 @@ class ScriptedModel:
             return schema(action="widen_window", new_titles=[], window_days=min(90, data["window_days"] * 2),
                           reason="Offline mode: more days add older fake ads.")
         if name == "SkillBatch":
-            return SkillBatch(postings=[Mentions(posting_id=item["posting_id"], skills=local_mentions(item["excerpt"]))
+            return SkillBatch(postings=[Mentions(posting_id=item["posting_id"], skills=found_in(item["excerpt"]))
                                         for item in data])
         if name == "BriefText":
             return BriefText(summary="This brief was made in offline mode from fake ads. Treat every figure as a demo.",

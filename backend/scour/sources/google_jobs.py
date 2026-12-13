@@ -6,7 +6,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from .base import Drop, JobPage, JobPosting, JobsError, PayRange, https_url, matching_location, screen, unparseable
+from .base import (DESCRIPTION_LIMIT, Drop, JobPage, JobPosting, JobsError, PayRange, https_url, matching_location,
+                   screen, unparseable)
 
 
 SERPAPI_URL = "https://serpapi.com/search.json"
@@ -118,6 +119,6 @@ class GoogleJobs:
             id="google:" + sha1(item["job_id"].encode()).hexdigest()[:16], source="Google Jobs", via=via,
             title=title, location=location, company=item["company_name"].strip(), created=created,
             date_estimated=not undated, undated=undated, url=url._replace(fragment="").geturl(),
-            snippet=(item.get("description") or "")[:1800] or None,
+            snippet=(item.get("description") or "")[:DESCRIPTION_LIMIT] or None,
             pay=pay_from_text(details.get("salary"), query.country),
         )
