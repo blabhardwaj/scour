@@ -1,376 +1,32 @@
 {
-  "window_days": 60,
-  "matched": 21,
-  "checked": [
-    "Commure",
-    "Kong",
-    "OpenAI",
-    "Sarvam",
-    "Saronic",
-    "Snowflake",
-    "SpotDraft",
-    "Databricks",
-    "Stripe",
-    "Zynga",
-    "Rubrik",
-    "MongoDB"
-  ],
-  "board_errors": {},
-  "detail_errors": 0,
-  "with_pay": 0,
-  "evidence": [
-    {
-      "title": "Senior Software Engineer, Cortex Tools",
-      "employer": "Snowflake",
-      "location": "IN-Bangalore-MSO",
-      "source": "Ashby",
-      "published": "2026-12-10T09:19:17.219000Z",
-      "url": "https://jobs.ashbyhq.com/snowflake/96d20061-a887-44a4-87e7-1a033e68f2ff",
-      "pay": null
-    },
-    {
-      "title": "Software Engineer 2",
-      "employer": "Kong",
-      "location": "Bangalore, India",
-      "source": "Ashby",
-      "published": "2026-12-07T08:49:54.027000Z",
-      "url": "https://jobs.ashbyhq.com/kong/2f6e0958-59f5-4a4a-80a9-85aeb52d70fd",
-      "pay": null
-    },
-    {
-      "title": "Senior Software Engineer - Systems Engineering",
-      "employer": "Rubrik",
-      "location": "Bengaluru, India",
-      "source": "Greenhouse",
-      "published": "2026-12-04T06:02:56-05:00",
-      "url": "https://www.rubrik.com/company/careers/departments/job.8405194?gh_jid=8405194",
-      "pay": null
-    },
-    {
-      "title": "Software Engineer - Enterprise Apps",
-      "employer": "Rubrik",
-      "location": "Bangalore ",
-      "source": "Greenhouse",
-      "published": "2026-12-03T23:52:35-05:00",
-      "url": "https://www.rubrik.com/company/careers/departments/job.8405589?gh_jid=8405589",
-      "pay": null
-    },
-    {
-      "title": "Software Development Engineer 2, API",
-      "employer": "Sarvam",
-      "location": "Bengaluru",
-      "source": "Ashby",
-      "published": "2026-12-03T11:39:16.950000Z",
-      "url": "https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b",
-      "pay": null
-    },
-    {
-      "title": "Software Development Engineer 2, IT Security",
-      "employer": "Sarvam",
-      "location": "Bengaluru",
-      "source": "Ashby",
-      "published": "2026-12-02T06:31:00.737000Z",
-      "url": "https://jobs.ashbyhq.com/sarvam/717a3d3c-29b0-4d3e-b8f3-6cec938c0c87",
-      "pay": null
-    },
-    {
-      "title": "Software Development Engineer 3, Governance, Risk and Compliance",
-      "employer": "Sarvam",
-      "location": "Bengaluru",
-      "source": "Ashby",
-      "published": "2026-12-02T05:50:42.640000Z",
-      "url": "https://jobs.ashbyhq.com/sarvam/b0ece9d4-b18a-4847-aa25-7b7b05982961",
-      "pay": null
-    },
-    {
-      "title": "Software Development Engineer 3, AI & Application Security",
-      "employer": "Sarvam",
-      "location": "Bengaluru",
-      "source": "Ashby",
-      "published": "2026-12-02T05:44:19.775000Z",
-      "url": "https://jobs.ashbyhq.com/sarvam/327d0c5d-b58f-4ed3-8df7-555b7ee39a91",
-      "pay": null
-    },
-    {
-      "title": "Staff Software Engineer, Managed Gateways",
-      "employer": "Kong",
-      "location": "Bangalore, India",
-      "source": "Ashby",
-      "published": "2026-12-01T04:57:51.125000Z",
-      "url": "https://jobs.ashbyhq.com/kong/7784ccd4-fe19-40bb-a781-d0226beb4b03",
-      "pay": null
-    },
-    {
-      "title": "Software Engineer (UI) - Winter Intern",
-      "employer": "Rubrik",
-      "location": "Bangalore",
-      "source": "Greenhouse",
-      "published": "2026-11-26T03:53:02-05:00",
-      "url": "https://www.rubrik.com/company/careers/departments/job.8413157?gh_jid=8413157",
-      "pay": null
-    },
-    {
-      "title": "Senior Software Engineer II",
-      "employer": "Zynga",
-      "location": "Bengaluru, India",
-      "source": "Greenhouse",
-      "published": "2026-11-24T05:50:44-05:00",
-      "url": "https://job-boards.greenhouse.io/zyngacareers/jobs/6241750004",
-      "pay": null
-    },
-    {
-      "title": "Senior Software Engineer - CPD",
-      "employer": "Rubrik",
-      "location": "Bengaluru",
-      "source": "Greenhouse",
-      "published": "2026-11-16T19:01:38-05:00",
-      "url": "https://www.rubrik.com/company/careers/departments/job.8349850?gh_jid=8349850",
-      "pay": null
-    },
-    {
-      "title": "Software Engineer",
-      "employer": "Rubrik",
-      "location": "bangalore",
-      "source": "Greenhouse",
-      "published": "2026-11-16T19:01:13-05:00",
-      "url": "https://www.rubrik.com/company/careers/departments/job.8349847?gh_jid=8349847",
-      "pay": null
-    },
-    {
-      "title": "Software Engineer - UI Test",
-      "employer": "Rubrik",
-      "location": "Bangalore, India",
-      "source": "Greenhouse",
-      "published": "2026-11-12T13:07:31-05:00",
-      "url": "https://www.rubrik.com/company/careers/departments/job.8377184?gh_jid=8377184",
-      "pay": null
-    },
-    {
-      "title": "Software Development Engineer 3, Data Infrastructure",
-      "employer": "Sarvam",
-      "location": "Bengaluru",
-      "source": "Ashby",
-      "published": "2026-11-11T11:31:01.580000Z",
-      "url": "https://jobs.ashbyhq.com/sarvam/98a3eeee-68b8-4555-bdc6-3dd683980343",
-      "pay": null
-    },
-    {
-      "title": "Software Development Engineer 3, Samvaad",
-      "employer": "Sarvam",
-      "location": "Bengaluru",
-      "source": "Ashby",
-      "published": "2026-11-04T11:59:46.259000Z",
-      "url": "https://jobs.ashbyhq.com/sarvam/4c7378a7-6736-4038-b584-f2dc242d756c",
-      "pay": null
-    },
-    {
-      "title": "Staff Software Engineer- Databricks AI",
-      "employer": "Databricks",
-      "location": "Bengaluru, India",
-      "source": "Greenhouse",
-      "published": "2026-11-02T00:02:35-05:00",
-      "url": "https://databricks.com/company/careers/open-positions/job?gh_jid=8926498002",
-      "pay": null
-    },
-    {
-      "title": "Software Development Engineer 2, API Platform",
-      "employer": "Sarvam",
-      "location": "Bengaluru",
-      "source": "Ashby",
-      "published": "2026-10-29T06:49:35.210000Z",
-      "url": "https://jobs.ashbyhq.com/sarvam/fd9ca9f7-c546-4264-acc6-ee4e58c0e693",
-      "pay": null
-    },
-    {
-      "title": "Software Engineer, New Grad",
-      "employer": "Stripe",
-      "location": "Bangalore",
-      "source": "Greenhouse",
-      "published": "2026-10-28T05:19:59-04:00",
-      "url": "https://stripe.com/jobs/search?gh_jid=8130876",
-      "pay": null
-    },
-    {
-      "title": "Software Development Engineer 3, Infrastructure Security (DevSecOps)",
-      "employer": "Sarvam",
-      "location": "Bengaluru",
-      "source": "Ashby",
-      "published": "2026-10-26T06:33:29.694000Z",
-      "url": "https://jobs.ashbyhq.com/sarvam/1dd07b8b-0c0b-422a-8ff4-c99bdc5add68",
-      "pay": null
-    },
-    {
-      "title": "Software Engineer, Payin",
-      "employer": "Stripe",
-      "location": "Bengaluru",
-      "source": "Greenhouse",
-      "published": "2026-10-20T04:52:23-04:00",
-      "url": "https://stripe.com/jobs/search?gh_jid=8185012",
-      "pay": null
-    }
-  ],
-  "initial_matches": 13,
-  "brief": {
-    "role": "Software engineer",
-    "location": "Bengaluru, Karnataka, India",
-    "generated_at": "2026-12-12T21:26:04.403555Z",
+  "id": "1f5f28a7-132c-4fa1-95f3-d6dfd0264e9e",
+  "scout_id": "85f06a98-a7ed-40ff-badf-8b5be4c63c3e",
+  "number": 2,
+  "status": "done",
+  "trigger": "user",
+  "plan": {
+    "titles": [
+      "Data analyst",
+      "Business Data Analyst",
+      "Data Insights Analyst"
+    ],
     "window_days": 60,
-    "initial_matches": 13,
-    "matched_postings": 21,
-    "analysed_postings": 21,
-    "recent_7_days": {
-      "label": "Published in the last seven days",
-      "count": 2,
-      "confidence": "Medium",
-      "evidence": [
-        1,
-        2
-      ]
-    },
-    "top_employers": [
-      {
-        "label": "Sarvam",
-        "count": 8,
-        "confidence": "Low",
-        "evidence": [
-          5,
-          6,
-          7,
-          8,
-          15,
-          16,
-          18,
-          20
-        ]
-      },
-      {
-        "label": "Rubrik",
-        "count": 6,
-        "confidence": "Low",
-        "evidence": [
-          3,
-          4,
-          10,
-          12,
-          13,
-          14
-        ]
-      },
-      {
-        "label": "Kong",
-        "count": 2,
-        "confidence": "Low",
-        "evidence": [
-          2,
-          9
-        ]
-      },
-      {
-        "label": "Stripe",
-        "count": 2,
-        "confidence": "Low",
-        "evidence": [
-          19,
-          21
-        ]
-      },
-      {
-        "label": "Databricks",
-        "count": 1,
-        "confidence": "Low",
-        "evidence": [
-          17
-        ]
-      }
-    ],
-    "skills": [
-      {
-        "label": "AWS",
-        "count": 2,
-        "confidence": "Low",
-        "evidence": [
-          2,
-          20
-        ]
-      },
-      {
-        "label": "Google Cloud",
-        "count": 2,
-        "confidence": "Low",
-        "evidence": [
-          2,
-          20
-        ]
-      },
-      {
-        "label": "Python",
-        "count": 2,
-        "confidence": "Low",
-        "evidence": [
-          15,
-          18
-        ]
-      },
-      {
-        "label": "authentication",
-        "count": 2,
-        "confidence": "Low",
-        "evidence": [
-          12,
-          13
-        ]
-      },
-      {
-        "label": "authorization",
-        "count": 2,
-        "confidence": "Low",
-        "evidence": [
-          12,
-          13
-        ]
-      },
-      {
-        "label": "azure",
-        "count": 2,
-        "confidence": "Low",
-        "evidence": [
-          2,
-          20
-        ]
-      },
-      {
-        "label": "go",
-        "count": 2,
-        "confidence": "Low",
-        "evidence": [
-          15,
-          18
-        ]
-      },
-      {
-        "label": "Kubernetes",
-        "count": 1,
-        "confidence": "Low",
-        "evidence": [
-          20
-        ]
-      }
-    ],
-    "skill_postings": 21,
-    "fallback_batches": 0,
-    "pay_reported": 0,
-    "pay_band": null,
-    "hiring_outlook": "Competitive",
-    "outlook_confidence": "Low",
-    "outlook_reason": "The board sample shows hiring activity. Candidate supply is unknown.",
-    "summary": "21 postings were analysed across 12 employer boards. 0 of 21 carried structured pay ranges (0%).",
-    "recommended_title": "Senior Software Engineer, Cortex Tools",
-    "recommended_skills": [
-      "AWS",
-      "Google Cloud",
-      "Python"
-    ],
-    "boards": [
+    "target": 30,
+    "minimum": 15,
+    "web_search": true,
+    "rationale": "Data analyst is a common role but alternative titles like Business Data Analyst and Data Insights Analyst are frequently used, so we include them and plan to search the market.",
+    "drafted_by": "model"
+  },
+  "created": "2026-12-13T22:50:41.268+00:00",
+  "started": "2026-12-13T22:50:41.275+00:00",
+  "finished": "2026-12-13T22:52:22.293+00:00",
+  "error_code": null,
+  "error_message": null,
+  "brief": {
+    "window_days": 60,
+    "matched": 17,
+    "checked": [
+      "Google Jobs",
       "Commure",
       "Kong",
       "OpenAI",
@@ -378,20 +34,1574 @@
       "Saronic",
       "Snowflake",
       "SpotDraft",
+      "Notion",
+      "Linear",
+      "Ramp",
+      "Vanta",
+      "Perplexity",
+      "Cohere",
+      "ClickUp",
+      "Sierra",
+      "Harvey",
+      "Replit",
       "Databricks",
       "Stripe",
       "Zynga",
       "Rubrik",
-      "MongoDB"
+      "MongoDB",
+      "Airbnb",
+      "DoorDash",
+      "Robinhood",
+      "Coinbase",
+      "Discord",
+      "Figma",
+      "GitLab",
+      "Okta",
+      "Cloudflare",
+      "Datadog",
+      "Elastic",
+      "Twilio",
+      "Toast",
+      "Samsara",
+      "Airtable",
+      "Instacart",
+      "Pinterest",
+      "Lyft",
+      "Reddit",
+      "Dropbox",
+      "Groww",
+      "Druva",
+      "Zscaler",
+      "Gusto",
+      "Brex",
+      "Asana",
+      "Affirm",
+      "Squarespace",
+      "Duolingo",
+      "Anthropic",
+      "Sumo Logic",
+      "HackerRank",
+      "Palantir",
+      "Meesho",
+      "Zeta",
+      "CRED",
+      "Outreach"
+    ],
+    "board_errors": {},
+    "detail_errors": 0,
+    "with_pay": 0,
+    "evidence": [
+      {
+        "title": "Junior Data Analyst – Advanced Excel Internship in Bangalore",
+        "employer": "YuvaIntern",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "YuvaIntern",
+        "published": "2026-12-13T22:51:30.316475Z",
+        "date_estimated": false,
+        "undated": true,
+        "url": "https://yuvaintern.com/internship/junior-data-analyst-advanced-excel-intern-internship-in-bangalore?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Financial Data Analyst",
+        "employer": "Moody's",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "Careers At Moody's",
+        "published": "2026-12-13T22:51:30.316475Z",
+        "date_estimated": false,
+        "undated": true,
+        "url": "https://careers.moodys.com/en/job/bengaluru/financial-data-analyst/49841/104116726032?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Data Analyst (Fresher)",
+        "employer": "PeopleXM Technologies",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "PeopleXM",
+        "published": "2026-12-13T22:50:49.728780Z",
+        "date_estimated": false,
+        "undated": true,
+        "url": "https://peoplexm.ai/careers/6afd35c89004e406d7783c26?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Senior Financial Data Analyst - Fresher",
+        "employer": "Moody's",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "Internshala",
+        "published": "2026-12-11T22:50:49.728780Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://internshala.com/job/detail/fresher-senior-financial-data-analyst-job-in-bangalore-at-moodys1797064270?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Data Analyst | MIS | Work From Home (Bengaluru)",
+        "employer": "Talent Acquaintance",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "Jobrapido.com",
+        "published": "2026-12-10T22:51:30.316475Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://in.jobrapido.com/jobpreview/2159906223502131200?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Data Analyst - Data Modelling and BI",
+        "employer": "EY",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "EY Careers",
+        "published": "2026-12-10T22:50:49.728780Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://careers.ey.com/ey/job/Bengaluru-Data-Analyst-Data-Modelling-and-BI-KA-560048/1402869133/?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Data Analyst - Powerbi, Power Query",
+        "employer": "IFOCUS SYSTEC (INDIA) PVT. LTD.",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "Shine",
+        "published": "2026-12-10T22:50:49.728780Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://www.shine.com/jobs/data-analyst-powerbi-power-query/ifocus-systec-india-pvt-ltd/20223549?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Data Analyst Fresher Bengaluru (India)",
+        "employer": "Jobaaj.com",
+        "location": "Bengaluru, Karnataka (+1 other)",
+        "source": "Google Jobs",
+        "via": "Jobrapido.com",
+        "published": "2026-12-09T22:51:30.316475Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://in.jobrapido.com/jobpreview/4254704572833988608?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "ISC C-BOM Data Analyst",
+        "employer": "Alstom",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "Jobs At Alstom",
+        "published": "2026-12-08T22:50:49.728780Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://jobsearch.alstom.com/job/Bangalore-ISC-C-BOM-Data-Analyst-KA/1464470733/?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Analyst- MDM Data Steward",
+        "employer": "HARMAN India",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "LinkedIn",
+        "published": "2026-12-08T22:50:49.728780Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://in.linkedin.com/jobs/view/analyst-mdm-data-steward-at-harman-india-4497423805?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Lead Data Analyst, Product",
+        "employer": "Headout",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "Wellfound",
+        "published": "2026-12-08T22:50:49.728780Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://wellfound.com/jobs/5135214-2-lead-data-analyst-product?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Data Analyst & Automation- Bangalore (Bengaluru)",
+        "employer": "Symphoni HR",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "Shine",
+        "published": "2026-12-07T22:50:49.728780Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://www.shine.com/jobs/data-analyst-automation-bangalore-bengaluru/symphoni-hr/20200199?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Senior Data Analyst, Ingredients (6 Months Fixed Contract)",
+        "employer": "Euromonitor International",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "LinkedIn",
+        "published": "2026-12-06T22:50:49.728780Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://in.linkedin.com/jobs/view/senior-data-analyst-ingredients-6-months-fixed-contract-at-euromonitor-international-4498055848?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Project Warranty Data Analyst [RS eLOCO]",
+        "employer": "Alstom",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "Jobs At Alstom",
+        "published": "2026-12-03T22:51:30.316475Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://jobsearch.alstom.com/job/Bangalore-Project-Warranty-Data-Analyst-RS-eLOCO-KA/1445165933/?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Sr. Data Analyst",
+        "employer": "Time Hack Consulting",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "NextHire",
+        "published": "2026-12-02T22:51:30.316475Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://www.nexthireconsulting.com/jobs/view/sr-data-analyst-at-time-hack-consulting-bengaluru-wdb4swy32j/?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Data Business Analyst – Quality Management (m/f/d)",
+        "employer": "Siemens",
+        "location": "Bengaluru, Karnataka",
+        "source": "Google Jobs",
+        "via": "SimplyHired",
+        "published": "2026-11-25T22:51:30.316475Z",
+        "date_estimated": true,
+        "undated": false,
+        "url": "https://www.simplyhired.co.in/job/1JeV3rkuBgB0XMKSktBmVbIKcyJbP0x8GP9zql7T3epSHACcBFUBZA?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic",
+        "pay": null
+      },
+      {
+        "title": "Finance and Strategy Data Analyst",
+        "employer": "Stripe",
+        "location": "Bengaluru",
+        "source": "Greenhouse",
+        "via": null,
+        "published": "2026-11-11T07:40:40-05:00",
+        "date_estimated": false,
+        "undated": false,
+        "url": "https://stripe.com/jobs/search?gh_jid=8364868",
+        "pay": null
+      }
+    ],
+    "plan": {
+      "titles": [
+        "Data analyst",
+        "Business Data Analyst",
+        "Data Insights Analyst"
+      ],
+      "window_days": 60,
+      "target": 30,
+      "minimum": 15,
+      "web_search": true,
+      "rationale": "Data analyst is a common role but alternative titles like Business Data Analyst and Data Insights Analyst are frequently used, so we include them and plan to search the market.",
+      "drafted_by": "model"
+    },
+    "calls": [
+      {
+        "round": 0,
+        "tool": "search_web_jobs",
+        "title": "Data analyst",
+        "window_days": 30,
+        "page": 1,
+        "returned": 9,
+        "new": 9,
+        "error": null,
+        "chosen_by": "model"
+      },
+      {
+        "round": 0,
+        "tool": "search_company_boards",
+        "title": "Data analyst",
+        "window_days": 30,
+        "page": 1,
+        "returned": 0,
+        "new": 0,
+        "error": null,
+        "chosen_by": "model"
+      },
+      {
+        "round": 0,
+        "tool": "search_company_boards",
+        "title": "Business Data Analyst",
+        "window_days": 30,
+        "page": 1,
+        "returned": 0,
+        "new": 0,
+        "error": null,
+        "chosen_by": "model"
+      },
+      {
+        "round": 0,
+        "tool": "search_company_boards",
+        "title": "Data Insights Analyst",
+        "window_days": 30,
+        "page": 1,
+        "returned": 0,
+        "new": 0,
+        "error": null,
+        "chosen_by": "model"
+      },
+      {
+        "round": 1,
+        "tool": "search_web_jobs",
+        "title": "Data analyst",
+        "window_days": 60,
+        "page": 2,
+        "returned": 7,
+        "new": 7,
+        "error": null,
+        "chosen_by": "model"
+      },
+      {
+        "round": 1,
+        "tool": "search_company_boards",
+        "title": "Data analyst",
+        "window_days": 60,
+        "page": 1,
+        "returned": 1,
+        "new": 1,
+        "error": null,
+        "chosen_by": "model"
+      },
+      {
+        "round": 1,
+        "tool": "search_company_boards",
+        "title": "Business Data Analyst",
+        "window_days": 60,
+        "page": 1,
+        "returned": 0,
+        "new": 0,
+        "error": null,
+        "chosen_by": "model"
+      },
+      {
+        "round": 1,
+        "tool": "search_company_boards",
+        "title": "Data Insights Analyst",
+        "window_days": 60,
+        "page": 1,
+        "returned": 0,
+        "new": 0,
+        "error": null,
+        "chosen_by": "model"
+      }
+    ],
+    "brief": {
+      "role": "Data analyst",
+      "location": "Bengaluru, Karnataka, India",
+      "generated_at": "2026-12-13T22:51:49.068467Z",
+      "window_days": 60,
+      "matched_postings": 17,
+      "analysed_postings": 17,
+      "employers": 15,
+      "recent_7_days": {
+        "label": "Published in the last seven days",
+        "count": 9,
+        "confidence": "Medium",
+        "evidence": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ]
+      },
+      "top_employers": [
+        {
+          "label": "Alstom",
+          "count": 2,
+          "confidence": "Low",
+          "evidence": [
+            9,
+            14
+          ]
+        },
+        {
+          "label": "Moody's",
+          "count": 2,
+          "confidence": "Low",
+          "evidence": [
+            2,
+            4
+          ]
+        },
+        {
+          "label": "EY",
+          "count": 1,
+          "confidence": "Low",
+          "evidence": [
+            6
+          ]
+        },
+        {
+          "label": "Euromonitor International",
+          "count": 1,
+          "confidence": "Low",
+          "evidence": [
+            13
+          ]
+        },
+        {
+          "label": "HARMAN India",
+          "count": 1,
+          "confidence": "Low",
+          "evidence": [
+            10
+          ]
+        }
+      ],
+      "skills": [
+        {
+          "label": "Data analysis",
+          "count": 9,
+          "confidence": "Low",
+          "evidence": [
+            2,
+            3,
+            4,
+            6,
+            9,
+            11,
+            13,
+            14,
+            16
+          ]
+        },
+        {
+          "label": "Power BI",
+          "count": 8,
+          "confidence": "Low",
+          "evidence": [
+            3,
+            6,
+            7,
+            8,
+            10,
+            13,
+            15,
+            16
+          ]
+        },
+        {
+          "label": "SQL",
+          "count": 8,
+          "confidence": "Low",
+          "evidence": [
+            3,
+            6,
+            8,
+            10,
+            11,
+            13,
+            15,
+            16
+          ]
+        },
+        {
+          "label": "Python",
+          "count": 5,
+          "confidence": "Low",
+          "evidence": [
+            3,
+            8,
+            11,
+            13,
+            15
+          ]
+        },
+        {
+          "label": "Tableau",
+          "count": 5,
+          "confidence": "Low",
+          "evidence": [
+            3,
+            8,
+            10,
+            13,
+            15
+          ]
+        },
+        {
+          "label": "Accounting",
+          "count": 3,
+          "confidence": "Low",
+          "evidence": [
+            2,
+            4,
+            17
+          ]
+        },
+        {
+          "label": "Business intelligence",
+          "count": 3,
+          "confidence": "Low",
+          "evidence": [
+            3,
+            6,
+            16
+          ]
+        },
+        {
+          "label": "Excel",
+          "count": 3,
+          "confidence": "Low",
+          "evidence": [
+            1,
+            3,
+            8
+          ]
+        }
+      ],
+      "skill_postings": 17,
+      "fallback_batches": 0,
+      "pay_reported": 0,
+      "pay_band": null,
+      "pay_values": [],
+      "hiring_outlook": "Competitive",
+      "outlook_confidence": "Low",
+      "outlook_reason": "15 employers posted 17 matching ads in 60 days, so pay and ad quality will matter.",
+      "summary": "We found 17 [[demand.ads]] matching Data analyst ads from 15 employers [[demand.employers]] in Bengaluru, Karnataka, India over 60 days [[scope.window_days]], 9 of them in the last week [[demand.recent_7d]]. None of the 17 ads disclosed pay [[pay.disclosed_share]]. The most requested skills were Data analysis (9 of 17) [[skill.data-analysis]], Power BI (8 of 17) [[skill.power-bi]], SQL (8 of 17) [[skill.sql]].",
+      "written_by": "template",
+      "recommended_title": "Data Analyst",
+      "recommended_pay": "Withheld: fewer than five postings disclosed comparable pay.",
+      "recommended_skills": [
+        "Data analysis",
+        "Power BI",
+        "SQL"
+      ],
+      "boards": [
+        "Google Jobs",
+        "Commure",
+        "Kong",
+        "OpenAI",
+        "Sarvam",
+        "Saronic",
+        "Snowflake",
+        "SpotDraft",
+        "Notion",
+        "Linear",
+        "Ramp",
+        "Vanta",
+        "Perplexity",
+        "Cohere",
+        "ClickUp",
+        "Sierra",
+        "Harvey",
+        "Replit",
+        "Databricks",
+        "Stripe",
+        "Zynga",
+        "Rubrik",
+        "MongoDB",
+        "Airbnb",
+        "DoorDash",
+        "Robinhood",
+        "Coinbase",
+        "Discord",
+        "Figma",
+        "GitLab",
+        "Okta",
+        "Cloudflare",
+        "Datadog",
+        "Elastic",
+        "Twilio",
+        "Toast",
+        "Samsara",
+        "Airtable",
+        "Instacart",
+        "Pinterest",
+        "Lyft",
+        "Reddit",
+        "Dropbox",
+        "Groww",
+        "Druva",
+        "Zscaler",
+        "Gusto",
+        "Brex",
+        "Asana",
+        "Affirm",
+        "Squarespace",
+        "Duolingo",
+        "Anthropic",
+        "Sumo Logic",
+        "HackerRank",
+        "Palantir",
+        "Meesho",
+        "Zeta",
+        "CRED",
+        "Outreach"
+      ],
+      "notes": [
+        "Counts are unique job ads observed in the searched sources, not vacancies or candidate supply.",
+        "Broadening round 1. Widened the window from 30 to 60 days: Increasing the date range can capture older postings on company boards, helping reach the target of 15 listings.",
+        "3 postings gave no posting date. They count towards demand but not the last-week figure.",
+        "Google Jobs gives relative ages such as '3 days ago', so those dates are approximate.",
+        "The pay band is the middle half of range midpoints for one currency and pay period."
+      ],
+      "clarifications": [],
+      "clarification_questions": [],
+      "title_groups": [
+        {
+          "label": "Data Analyst",
+          "count": 8,
+          "confidence": "Low",
+          "evidence": [
+            1,
+            3,
+            5,
+            6,
+            7,
+            11,
+            13,
+            15
+          ]
+        },
+        {
+          "label": "Financial Data Analyst",
+          "count": 2,
+          "confidence": "Low",
+          "evidence": [
+            2,
+            4
+          ]
+        },
+        {
+          "label": "Analyst",
+          "count": 1,
+          "confidence": "Low",
+          "evidence": [
+            10
+          ]
+        },
+        {
+          "label": "Data Analyst Automation",
+          "count": 1,
+          "confidence": "Low",
+          "evidence": [
+            12
+          ]
+        },
+        {
+          "label": "Data Analyst Fresher Bengaluru",
+          "count": 1,
+          "confidence": "Low",
+          "evidence": [
+            8
+          ]
+        }
+      ],
+      "channels": [
+        {
+          "label": "Company site",
+          "count": 7,
+          "confidence": "Medium",
+          "evidence": [
+            1,
+            2,
+            3,
+            6,
+            9,
+            14,
+            17
+          ]
+        },
+        {
+          "label": "Jobrapido",
+          "count": 2,
+          "confidence": "Medium",
+          "evidence": [
+            5,
+            8
+          ]
+        },
+        {
+          "label": "LinkedIn",
+          "count": 2,
+          "confidence": "Medium",
+          "evidence": [
+            10,
+            13
+          ]
+        },
+        {
+          "label": "Shine",
+          "count": 2,
+          "confidence": "Medium",
+          "evidence": [
+            7,
+            12
+          ]
+        },
+        {
+          "label": "Internshala",
+          "count": 1,
+          "confidence": "Medium",
+          "evidence": [
+            4
+          ]
+        },
+        {
+          "label": "Other sites",
+          "count": 1,
+          "confidence": "Medium",
+          "evidence": [
+            15
+          ]
+        },
+        {
+          "label": "SimplyHired",
+          "count": 1,
+          "confidence": "Medium",
+          "evidence": [
+            16
+          ]
+        },
+        {
+          "label": "Wellfound",
+          "count": 1,
+          "confidence": "Medium",
+          "evidence": [
+            11
+          ]
+        }
+      ],
+      "seniority": {
+        "junior": 1,
+        "lead": 1,
+        "senior": 3
+      },
+      "claim_keys": {
+        "window_days": "scope.window_days",
+        "matched_postings": "demand.ads",
+        "analysed_postings": "skills.analysed",
+        "skill_postings": "skills.analysed",
+        "employers": "demand.employers",
+        "recent_7_days.count": "demand.recent_7d",
+        "fallback_batches": "skills.fallback_batches",
+        "pay_reported": "pay.disclosed_share",
+        "hiring_outlook": "outlook",
+        "outlook_confidence": "outlook",
+        "top_employers.0.count": "employer.alstom",
+        "top_employers.1.count": "employer.moody-s",
+        "top_employers.2.count": "employer.ey",
+        "top_employers.3.count": "employer.euromonitor-international",
+        "top_employers.4.count": "employer.harman-india",
+        "skills.0.count": "skill.data-analysis",
+        "skills.1.count": "skill.power-bi",
+        "skills.2.count": "skill.sql",
+        "skills.3.count": "skill.python",
+        "skills.4.count": "skill.tableau",
+        "skills.5.count": "skill.accounting",
+        "skills.6.count": "skill.business-intelligence",
+        "skills.7.count": "skill.excel",
+        "title_groups.0.count": "title.group.data-analyst",
+        "title_groups.1.count": "title.group.financial-data-analyst",
+        "title_groups.2.count": "title.group.analyst",
+        "title_groups.3.count": "title.group.data-analyst-automation",
+        "title_groups.4.count": "title.group.data-analyst-fresher-bengaluru",
+        "channels.0.count": "channel.company-site",
+        "channels.1.count": "channel.jobrapido",
+        "channels.2.count": "channel.linkedin",
+        "channels.3.count": "channel.shine",
+        "channels.4.count": "channel.internshala",
+        "channels.5.count": "channel.other-sites",
+        "channels.6.count": "channel.simplyhired",
+        "channels.7.count": "channel.wellfound",
+        "seniority.junior": "title.seniority",
+        "seniority.lead": "title.seniority",
+        "seniority.senior": "title.seniority",
+        "recommended_title": "title.recommended"
+      },
+      "cited": [
+        "demand.ads",
+        "demand.employers",
+        "demand.recent_7d",
+        "pay.disclosed_share",
+        "scope.window_days",
+        "skill.data-analysis",
+        "skill.power-bi",
+        "skill.sql"
+      ],
+      "fallback_reason": "model call failed: RateLimitError"
+    },
+    "suggestions": [
+      {
+        "key": "add_title_variant",
+        "text": "Add 'Financial Data Analyst' as a title: 2 kept ads use it.",
+        "action": {
+          "titles": [
+            "Data analyst",
+            "Business Data Analyst",
+            "Data Insights Analyst",
+            "Financial Data Analyst"
+          ]
+        }
+      },
+      {
+        "key": "pay_rarely_disclosed",
+        "text": "Pay is rarely disclosed here, so expect to set pay without a market band.",
+        "action": null
+      }
+    ]
+  },
+  "pause": null,
+  "claims": {
+    "channel.company-site": {
+      "label": "Company site",
+      "value": 7,
+      "unit": "ads",
+      "numerator": 7.0,
+      "denominator": 17.0,
+      "formula": "Ads listed on Company site ÷ ads kept (41%)",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [
+        "Employer boards (Ashby, Greenhouse, Lever) count as the company site"
+      ],
+      "posting_ids": [
+        "f8d6fb09-e27f-5629-9f14-83912f96d6ff",
+        "f5c4bdda-3bff-5e28-8414-3f5dc14d85cb",
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "c1ae4ac3-e54a-51e6-a534-e90fc73fc5ee",
+        "b84a0a50-3017-5628-a63c-f688c5c0cac2",
+        "c91d8059-09c2-557f-a6c9-16c2d3c43011"
+      ]
+    },
+    "channel.internshala": {
+      "label": "Internshala",
+      "value": 1,
+      "unit": "ads",
+      "numerator": 1.0,
+      "denominator": 17.0,
+      "formula": "Ads listed on Internshala ÷ ads kept (6%)",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [
+        "Google Jobs shows one listing site per ad"
+      ],
+      "posting_ids": [
+        "8e9f7120-2a47-562e-a133-31c7e06e7445"
+      ]
+    },
+    "channel.jobrapido": {
+      "label": "Jobrapido",
+      "value": 2,
+      "unit": "ads",
+      "numerator": 2.0,
+      "denominator": 17.0,
+      "formula": "Ads listed on Jobrapido ÷ ads kept (12%)",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [
+        "Google Jobs shows one listing site per ad"
+      ],
+      "posting_ids": [
+        "00b965a7-3b8e-5855-8f6e-1f4a28a3ae9a",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588"
+      ]
+    },
+    "channel.linkedin": {
+      "label": "LinkedIn",
+      "value": 2,
+      "unit": "ads",
+      "numerator": 2.0,
+      "denominator": 17.0,
+      "formula": "Ads listed on LinkedIn ÷ ads kept (12%)",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [
+        "Google Jobs shows one listing site per ad"
+      ],
+      "posting_ids": [
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0",
+        "1732c3ad-364b-592e-893d-a74758385612"
+      ]
+    },
+    "channel.other-sites": {
+      "label": "Other sites",
+      "value": 1,
+      "unit": "ads",
+      "numerator": 1.0,
+      "denominator": 17.0,
+      "formula": "Ads listed on Other sites ÷ ads kept (6%)",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [
+        "Google Jobs shows one listing site per ad"
+      ],
+      "posting_ids": [
+        "669a360c-b899-5446-8fd6-f39397c78ba0"
+      ]
+    },
+    "channel.shine": {
+      "label": "Shine",
+      "value": 2,
+      "unit": "ads",
+      "numerator": 2.0,
+      "denominator": 17.0,
+      "formula": "Ads listed on Shine ÷ ads kept (12%)",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [
+        "Google Jobs shows one listing site per ad"
+      ],
+      "posting_ids": [
+        "a94e7897-da33-5012-9e4f-dc6c750536fd",
+        "d57bc463-90e0-56a9-a039-e5268ac4c5c6"
+      ]
+    },
+    "channel.simplyhired": {
+      "label": "SimplyHired",
+      "value": 1,
+      "unit": "ads",
+      "numerator": 1.0,
+      "denominator": 17.0,
+      "formula": "Ads listed on SimplyHired ÷ ads kept (6%)",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [
+        "Google Jobs shows one listing site per ad"
+      ],
+      "posting_ids": [
+        "0aded2d0-1437-54f6-a19c-2f0275bb52cc"
+      ]
+    },
+    "channel.wellfound": {
+      "label": "Wellfound",
+      "value": 1,
+      "unit": "ads",
+      "numerator": 1.0,
+      "denominator": 17.0,
+      "formula": "Ads listed on Wellfound ÷ ads kept (6%)",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [
+        "Google Jobs shows one listing site per ad"
+      ],
+      "posting_ids": [
+        "35087103-6f93-5f25-8038-421a5d7794e2"
+      ]
+    },
+    "demand.ads": {
+      "label": "Matching ads",
+      "value": 17,
+      "unit": "ads",
+      "numerator": null,
+      "denominator": null,
+      "formula": "Unique ads kept after every filter",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [],
+      "posting_ids": [
+        "f8d6fb09-e27f-5629-9f14-83912f96d6ff",
+        "f5c4bdda-3bff-5e28-8414-3f5dc14d85cb",
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "8e9f7120-2a47-562e-a133-31c7e06e7445",
+        "00b965a7-3b8e-5855-8f6e-1f4a28a3ae9a",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "a94e7897-da33-5012-9e4f-dc6c750536fd",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588",
+        "c1ae4ac3-e54a-51e6-a534-e90fc73fc5ee",
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0",
+        "35087103-6f93-5f25-8038-421a5d7794e2",
+        "d57bc463-90e0-56a9-a039-e5268ac4c5c6",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "b84a0a50-3017-5628-a63c-f688c5c0cac2",
+        "669a360c-b899-5446-8fd6-f39397c78ba0",
+        "0aded2d0-1437-54f6-a19c-2f0275bb52cc",
+        "c91d8059-09c2-557f-a6c9-16c2d3c43011"
+      ]
+    },
+    "demand.employers": {
+      "label": "Employers hiring",
+      "value": 15,
+      "unit": "employers",
+      "numerator": null,
+      "denominator": null,
+      "formula": "Distinct company names among kept ads",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [],
+      "posting_ids": [
+        "f8d6fb09-e27f-5629-9f14-83912f96d6ff",
+        "f5c4bdda-3bff-5e28-8414-3f5dc14d85cb",
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "8e9f7120-2a47-562e-a133-31c7e06e7445",
+        "00b965a7-3b8e-5855-8f6e-1f4a28a3ae9a",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "a94e7897-da33-5012-9e4f-dc6c750536fd",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588",
+        "c1ae4ac3-e54a-51e6-a534-e90fc73fc5ee",
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0",
+        "35087103-6f93-5f25-8038-421a5d7794e2",
+        "d57bc463-90e0-56a9-a039-e5268ac4c5c6",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "b84a0a50-3017-5628-a63c-f688c5c0cac2",
+        "669a360c-b899-5446-8fd6-f39397c78ba0",
+        "0aded2d0-1437-54f6-a19c-2f0275bb52cc",
+        "c91d8059-09c2-557f-a6c9-16c2d3c43011"
+      ]
+    },
+    "demand.recent_7d": {
+      "label": "Posted in the last seven days",
+      "value": 9,
+      "unit": "ads",
+      "numerator": 9.0,
+      "denominator": 17.0,
+      "formula": "Ads posted in the last 7 days ÷ ads kept",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [
+        "Undated ads are not counted as recent"
+      ],
+      "posting_ids": [
+        "8e9f7120-2a47-562e-a133-31c7e06e7445",
+        "00b965a7-3b8e-5855-8f6e-1f4a28a3ae9a",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "a94e7897-da33-5012-9e4f-dc6c750536fd",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588",
+        "c1ae4ac3-e54a-51e6-a534-e90fc73fc5ee",
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0",
+        "35087103-6f93-5f25-8038-421a5d7794e2",
+        "d57bc463-90e0-56a9-a039-e5268ac4c5c6"
+      ]
+    },
+    "employer.alstom": {
+      "label": "Alstom",
+      "value": 2,
+      "unit": "ads",
+      "numerator": 2.0,
+      "denominator": 17.0,
+      "formula": "Ads from Alstom ÷ ads kept",
+      "confidence": "Low",
+      "confidence_reason": "2 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "c1ae4ac3-e54a-51e6-a534-e90fc73fc5ee",
+        "b84a0a50-3017-5628-a63c-f688c5c0cac2"
+      ]
+    },
+    "employer.euromonitor-international": {
+      "label": "Euromonitor International",
+      "value": 1,
+      "unit": "ads",
+      "numerator": 1.0,
+      "denominator": 17.0,
+      "formula": "Ads from Euromonitor International ÷ ads kept",
+      "confidence": "Low",
+      "confidence_reason": "1 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "1732c3ad-364b-592e-893d-a74758385612"
+      ]
+    },
+    "employer.ey": {
+      "label": "EY",
+      "value": 1,
+      "unit": "ads",
+      "numerator": 1.0,
+      "denominator": 17.0,
+      "formula": "Ads from EY ÷ ads kept",
+      "confidence": "Low",
+      "confidence_reason": "1 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "480ce818-34f9-57f3-b5da-21611dda3f39"
+      ]
+    },
+    "employer.harman-india": {
+      "label": "HARMAN India",
+      "value": 1,
+      "unit": "ads",
+      "numerator": 1.0,
+      "denominator": 17.0,
+      "formula": "Ads from HARMAN India ÷ ads kept",
+      "confidence": "Low",
+      "confidence_reason": "1 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0"
+      ]
+    },
+    "employer.moody-s": {
+      "label": "Moody's",
+      "value": 2,
+      "unit": "ads",
+      "numerator": 2.0,
+      "denominator": 17.0,
+      "formula": "Ads from Moody's ÷ ads kept",
+      "confidence": "Low",
+      "confidence_reason": "2 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "f5c4bdda-3bff-5e28-8414-3f5dc14d85cb",
+        "8e9f7120-2a47-562e-a133-31c7e06e7445"
+      ]
+    },
+    "outlook": {
+      "label": "Hiring outlook",
+      "value": "Competitive",
+      "unit": null,
+      "numerator": null,
+      "denominator": null,
+      "formula": "Hard to fill: 25+ ads, 10+ employers and half posted this week. Favourable: under 10 ads or 3 or fewer employers. Otherwise Competitive.",
+      "confidence": "Low",
+      "confidence_reason": "Low when under 10 ads, a source failed or the search was broadened; Medium needs 25 ads and 5 employers",
+      "caveats": [
+        "Broadening round 1. Widened the window from 30 to 60 days: Increasing the date range can capture older postings on company boards, helping reach the target of 15 listings."
+      ],
+      "posting_ids": [
+        "f8d6fb09-e27f-5629-9f14-83912f96d6ff",
+        "f5c4bdda-3bff-5e28-8414-3f5dc14d85cb",
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "8e9f7120-2a47-562e-a133-31c7e06e7445",
+        "00b965a7-3b8e-5855-8f6e-1f4a28a3ae9a",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "a94e7897-da33-5012-9e4f-dc6c750536fd",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588",
+        "c1ae4ac3-e54a-51e6-a534-e90fc73fc5ee",
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0",
+        "35087103-6f93-5f25-8038-421a5d7794e2",
+        "d57bc463-90e0-56a9-a039-e5268ac4c5c6",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "b84a0a50-3017-5628-a63c-f688c5c0cac2",
+        "669a360c-b899-5446-8fd6-f39397c78ba0",
+        "0aded2d0-1437-54f6-a19c-2f0275bb52cc",
+        "c91d8059-09c2-557f-a6c9-16c2d3c43011"
+      ]
+    },
+    "pay.disclosed_share": {
+      "label": "Ads that disclose pay",
+      "value": 0,
+      "unit": "%",
+      "numerator": 0.0,
+      "denominator": 17.0,
+      "formula": "Ads with a pay figure ÷ ads kept",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [],
+      "posting_ids": []
+    },
+    "scope.window_days": {
+      "label": "Search window",
+      "value": 60,
+      "unit": "days",
+      "numerator": null,
+      "denominator": null,
+      "formula": "Posting window chosen in the run plan",
+      "confidence": "High",
+      "confidence_reason": "Set by the plan, not measured",
+      "caveats": [],
+      "posting_ids": []
+    },
+    "skill.accounting": {
+      "label": "Accounting",
+      "value": 3,
+      "unit": "ads",
+      "numerator": 3.0,
+      "denominator": 17.0,
+      "formula": "Ads that mention Accounting ÷ ads read for skills",
+      "confidence": "Low",
+      "confidence_reason": "3 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "f5c4bdda-3bff-5e28-8414-3f5dc14d85cb",
+        "8e9f7120-2a47-562e-a133-31c7e06e7445",
+        "c91d8059-09c2-557f-a6c9-16c2d3c43011"
+      ]
+    },
+    "skill.business-intelligence": {
+      "label": "Business intelligence",
+      "value": 3,
+      "unit": "ads",
+      "numerator": 3.0,
+      "denominator": 17.0,
+      "formula": "Ads that mention Business intelligence ÷ ads read for skills",
+      "confidence": "Low",
+      "confidence_reason": "3 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "0aded2d0-1437-54f6-a19c-2f0275bb52cc"
+      ]
+    },
+    "skill.data-analysis": {
+      "label": "Data analysis",
+      "value": 9,
+      "unit": "ads",
+      "numerator": 9.0,
+      "denominator": 17.0,
+      "formula": "Ads that mention Data analysis ÷ ads read for skills",
+      "confidence": "Low",
+      "confidence_reason": "9 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "f5c4bdda-3bff-5e28-8414-3f5dc14d85cb",
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "8e9f7120-2a47-562e-a133-31c7e06e7445",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "c1ae4ac3-e54a-51e6-a534-e90fc73fc5ee",
+        "35087103-6f93-5f25-8038-421a5d7794e2",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "b84a0a50-3017-5628-a63c-f688c5c0cac2",
+        "0aded2d0-1437-54f6-a19c-2f0275bb52cc"
+      ]
+    },
+    "skill.excel": {
+      "label": "Excel",
+      "value": 3,
+      "unit": "ads",
+      "numerator": 3.0,
+      "denominator": 17.0,
+      "formula": "Ads that mention Excel ÷ ads read for skills",
+      "confidence": "Low",
+      "confidence_reason": "3 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "f8d6fb09-e27f-5629-9f14-83912f96d6ff",
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588"
+      ]
+    },
+    "skill.power-bi": {
+      "label": "Power BI",
+      "value": 8,
+      "unit": "ads",
+      "numerator": 8.0,
+      "denominator": 17.0,
+      "formula": "Ads that mention Power BI ÷ ads read for skills",
+      "confidence": "Low",
+      "confidence_reason": "8 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "a94e7897-da33-5012-9e4f-dc6c750536fd",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588",
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "669a360c-b899-5446-8fd6-f39397c78ba0",
+        "0aded2d0-1437-54f6-a19c-2f0275bb52cc"
+      ]
+    },
+    "skill.python": {
+      "label": "Python",
+      "value": 5,
+      "unit": "ads",
+      "numerator": 5.0,
+      "denominator": 17.0,
+      "formula": "Ads that mention Python ÷ ads read for skills",
+      "confidence": "Low",
+      "confidence_reason": "5 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588",
+        "35087103-6f93-5f25-8038-421a5d7794e2",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "669a360c-b899-5446-8fd6-f39397c78ba0"
+      ]
+    },
+    "skill.sql": {
+      "label": "SQL",
+      "value": 8,
+      "unit": "ads",
+      "numerator": 8.0,
+      "denominator": 17.0,
+      "formula": "Ads that mention SQL ÷ ads read for skills",
+      "confidence": "Low",
+      "confidence_reason": "8 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588",
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0",
+        "35087103-6f93-5f25-8038-421a5d7794e2",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "669a360c-b899-5446-8fd6-f39397c78ba0",
+        "0aded2d0-1437-54f6-a19c-2f0275bb52cc"
+      ]
+    },
+    "skill.tableau": {
+      "label": "Tableau",
+      "value": 5,
+      "unit": "ads",
+      "numerator": 5.0,
+      "denominator": 17.0,
+      "formula": "Ads that mention Tableau ÷ ads read for skills",
+      "confidence": "Low",
+      "confidence_reason": "5 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588",
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "669a360c-b899-5446-8fd6-f39397c78ba0"
+      ]
+    },
+    "skills.analysed": {
+      "label": "Ads read for skills",
+      "value": 17,
+      "unit": "ads",
+      "numerator": 17.0,
+      "denominator": 17.0,
+      "formula": "Most recent kept ads with a description, up to the reading limit",
+      "confidence": "High",
+      "confidence_reason": "Counted directly",
+      "caveats": [],
+      "posting_ids": [
+        "f8d6fb09-e27f-5629-9f14-83912f96d6ff",
+        "f5c4bdda-3bff-5e28-8414-3f5dc14d85cb",
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "8e9f7120-2a47-562e-a133-31c7e06e7445",
+        "00b965a7-3b8e-5855-8f6e-1f4a28a3ae9a",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "a94e7897-da33-5012-9e4f-dc6c750536fd",
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588",
+        "c1ae4ac3-e54a-51e6-a534-e90fc73fc5ee",
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0",
+        "35087103-6f93-5f25-8038-421a5d7794e2",
+        "d57bc463-90e0-56a9-a039-e5268ac4c5c6",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "b84a0a50-3017-5628-a63c-f688c5c0cac2",
+        "669a360c-b899-5446-8fd6-f39397c78ba0",
+        "0aded2d0-1437-54f6-a19c-2f0275bb52cc",
+        "c91d8059-09c2-557f-a6c9-16c2d3c43011"
+      ]
+    },
+    "skills.fallback_batches": {
+      "label": "Skill batches read by keyword fallback",
+      "value": 0,
+      "unit": "batches",
+      "numerator": 0.0,
+      "denominator": 2.0,
+      "formula": "Batches where the model failed and keyword matching was used",
+      "confidence": "High",
+      "confidence_reason": "Counted directly",
+      "caveats": [],
+      "posting_ids": []
+    },
+    "title.group.analyst": {
+      "label": "Analyst",
+      "value": 1,
+      "unit": "ads",
+      "numerator": 1.0,
+      "denominator": 17.0,
+      "formula": "Ads whose title reduces to 'Analyst' ÷ ads kept",
+      "confidence": "Low",
+      "confidence_reason": "1 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [
+        "1 title variants, for example Analyst- MDM Data Steward"
+      ],
+      "posting_ids": [
+        "4e968c1a-61fd-5e7a-9568-9cf2391c6bd0"
+      ]
+    },
+    "title.group.data-analyst": {
+      "label": "Data Analyst",
+      "value": 8,
+      "unit": "ads",
+      "numerator": 8.0,
+      "denominator": 17.0,
+      "formula": "Ads whose title reduces to 'Data Analyst' ÷ ads kept",
+      "confidence": "Low",
+      "confidence_reason": "8 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [
+        "8 title variants, for example Data Analyst (Fresher); Data Analyst - Data Modelling and BI; Data Analyst - Powerbi, Power Query"
+      ],
+      "posting_ids": [
+        "f8d6fb09-e27f-5629-9f14-83912f96d6ff",
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "00b965a7-3b8e-5855-8f6e-1f4a28a3ae9a",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "a94e7897-da33-5012-9e4f-dc6c750536fd",
+        "35087103-6f93-5f25-8038-421a5d7794e2",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "669a360c-b899-5446-8fd6-f39397c78ba0"
+      ]
+    },
+    "title.group.data-analyst-automation": {
+      "label": "Data Analyst Automation",
+      "value": 1,
+      "unit": "ads",
+      "numerator": 1.0,
+      "denominator": 17.0,
+      "formula": "Ads whose title reduces to 'Data Analyst Automation' ÷ ads kept",
+      "confidence": "Low",
+      "confidence_reason": "1 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [
+        "1 title variants, for example Data Analyst & Automation- Bangalore (Bengaluru)"
+      ],
+      "posting_ids": [
+        "d57bc463-90e0-56a9-a039-e5268ac4c5c6"
+      ]
+    },
+    "title.group.data-analyst-fresher-bengaluru": {
+      "label": "Data Analyst Fresher Bengaluru",
+      "value": 1,
+      "unit": "ads",
+      "numerator": 1.0,
+      "denominator": 17.0,
+      "formula": "Ads whose title reduces to 'Data Analyst Fresher Bengaluru' ÷ ads kept",
+      "confidence": "Low",
+      "confidence_reason": "1 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [
+        "1 title variants, for example Data Analyst Fresher Bengaluru (India)"
+      ],
+      "posting_ids": [
+        "1db9a61e-c9d8-5a01-8c0e-bb1576047588"
+      ]
+    },
+    "title.group.financial-data-analyst": {
+      "label": "Financial Data Analyst",
+      "value": 2,
+      "unit": "ads",
+      "numerator": 2.0,
+      "denominator": 17.0,
+      "formula": "Ads whose title reduces to 'Financial Data Analyst' ÷ ads kept",
+      "confidence": "Low",
+      "confidence_reason": "2 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [
+        "2 title variants, for example Financial Data Analyst; Senior Financial Data Analyst - Fresher"
+      ],
+      "posting_ids": [
+        "f5c4bdda-3bff-5e28-8414-3f5dc14d85cb",
+        "8e9f7120-2a47-562e-a133-31c7e06e7445"
+      ]
+    },
+    "title.recommended": {
+      "label": "Title to advertise",
+      "value": "Data Analyst",
+      "unit": "title",
+      "numerator": 8.0,
+      "denominator": 17.0,
+      "formula": "Largest title group after removing seniority, levels and team names",
+      "confidence": "Low",
+      "confidence_reason": "8 of 17; High needs 30 and 80%, Medium 10 and 50%",
+      "caveats": [],
+      "posting_ids": [
+        "f8d6fb09-e27f-5629-9f14-83912f96d6ff",
+        "6ebe499c-69c5-5f98-8e82-4533624aeb37",
+        "00b965a7-3b8e-5855-8f6e-1f4a28a3ae9a",
+        "480ce818-34f9-57f3-b5da-21611dda3f39",
+        "a94e7897-da33-5012-9e4f-dc6c750536fd",
+        "35087103-6f93-5f25-8038-421a5d7794e2",
+        "1732c3ad-364b-592e-893d-a74758385612",
+        "669a360c-b899-5446-8fd6-f39397c78ba0"
+      ]
+    },
+    "title.seniority": {
+      "label": "Seniority named in titles",
+      "value": {
+        "junior": 1,
+        "lead": 1,
+        "senior": 3
+      },
+      "unit": "ads",
+      "numerator": null,
+      "denominator": 17.0,
+      "formula": "Ads whose title names each seniority level",
+      "confidence": "Medium",
+      "confidence_reason": "17 ads kept; High needs 30 with 80% coverage, Medium 10 with 50%",
+      "caveats": [
+        "Titles without a seniority word are not counted"
+      ],
+      "posting_ids": []
+    }
+  },
+  "suggestions": [
+    {
+      "key": "add_title_variant",
+      "text": "Add 'Financial Data Analyst' as a title: 2 kept ads use it.",
+      "action": {
+        "titles": [
+          "Data analyst",
+          "Business Data Analyst",
+          "Data Insights Analyst",
+          "Financial Data Analyst"
+        ]
+      }
+    },
+    {
+      "key": "pay_rarely_disclosed",
+      "text": "Pay is rarely disclosed here, so expect to set pay without a market band.",
+      "action": null
+    }
+  ],
+  "funnel": [
+    {
+      "stage": "found",
+      "count": 3225
+    },
+    {
+      "stage": "right title",
+      "count": 51
+    },
+    {
+      "stage": "right place",
+      "count": 18
+    },
+    {
+      "stage": "in window",
+      "count": 17
+    },
+    {
+      "stage": "matches preferences",
+      "count": 17
+    },
+    {
+      "stage": "unique",
+      "count": 17
+    },
+    {
+      "stage": "analysed for skills",
+      "count": 17
+    }
+  ],
+  "changes": {
+    "previous_run_id": "605fe338-277d-408a-bd76-0c7195a13128",
+    "previous_number": 1,
+    "ads_before": 20,
+    "ads_after": 17,
+    "pay": null,
+    "pay_note": null,
+    "outlook_before": "Competitive",
+    "outlook_after": "Competitive",
+    "skills_added": [
+      "Tableau"
+    ],
+    "skills_dropped": [
+      "Excel"
+    ],
+    "skills_kept": [
+      "Data analysis",
+      "Power BI",
+      "SQL",
+      "Python"
     ],
     "notes": [
-      "These findings describe the configured employer boards. Candidate supply and total market openings are unknown.",
-      "The window expanded from 30 days after 13 matches.",
-      "Skills reflect posting excerpts. A skill can appear at most once per posting.",
-      "The pay band uses the middle half of the range midpoints for one currency and pay period.",
-      "A pay band requires at least five postings with comparable structured pay."
-    ],
-    "clarifications": [],
-    "clarification_questions": []
+      "The search window changed from 90 to 60 days."
+    ]
   }
 }

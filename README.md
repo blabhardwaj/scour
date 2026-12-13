@@ -166,29 +166,35 @@ SCOUR_WEBHOOK_SECRET=<secret> python examples/webhook_receiver.py 8600
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/clarify.png" width="420" alt="The overview with a paused run asking which kind of engineer and which city, and a city suggestion list open"><br><sub>A vague request pauses and asks</sub></td>
-    <td align="center"><img src="docs/images/plan-approval.png" width="420" alt="The overview with a run waiting for plan approval, showing the planned titles, window and web search choice"><br><sub>The second pause: approve the plan</sub></td>
+    <td align="center"><img src="docs/images/answers.png" width="420" alt="Answers tab for Data analyst in Bengaluru, with the What changed strip and each answer linked to its ads"><br><sub>Answers, with what changed since the last run</sub></td>
+    <td align="center"><img src="docs/images/claim-drawer.png" width="420" alt="Evidence lens for the pay band, listing the 6 ads counted and the 12 not counted"><br><sub>Every figure opens to the ads behind it</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/settings.png" width="420" alt="Settings page with the plan review switch turned on"><br><sub>Plan review in Settings</sub></td>
-    <td align="center"><img src="docs/images/phone.png" width="190" alt="The overview on a phone, with each role as a card"><br><sub>On a phone</sub></td>
+    <td align="center"><img src="docs/images/inbox-clarify.png" width="420" alt="Inbox with a paused run asking which kind of engineer and which city"><br><sub>A vague request pauses and asks</sub></td>
+    <td align="center"><img src="docs/images/trace.png" width="420" alt="Decision log with model decisions on the left and rules, tools and the user on the right"><br><sub>The decision log: who decided what</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/compare.png" width="420" alt="Compare page with Data analyst in Pune against Bengaluru, and a note that the windows differ"><br><sub>Compare two runs</sub></td>
+    <td align="center"><img src="docs/images/sources.png" width="420" alt="Sources page with web searches left, model tokens and 14 days of health per source"><br><sub>Sources, quota and health</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/plan-approval.png" width="420" alt="A run waiting for plan approval, showing the planned titles, window and web search choice"><br><sub>The second pause: approve the plan</sub></td>
+    <td align="center"><img src="docs/images/phone.png" width="190" alt="The roles overview on a phone"><br><sub>On a phone</sub></td>
   </tr>
 </table>
 
-The overview at the top of section 3 and the phone view come from real runs on 14 December 2026. The colour strip under "Last run" shows who made each decision in the run: dark blue for the model, light blue for a rule. The two pause screenshots and Settings come from the offline fake mode, so their numbers are demo data.
+All but the plan approval screenshot come from live runs on 13 and 14 December 2026. Plan approval comes from the offline fake mode, so its numbers are demo data. The Runs list is in [docs/images/runs.png](docs/images/runs.png).
 
-This is the start of a real brief from one of those runs, for Software engineer in Austin:
+This is the start of a real brief, for Data analyst in Bengaluru. Groq hit its rate limit on this run, so the template wrote the summary from the same computed figures:
 
-> Demand is strong with 20 matching ads from 20 employers, of which 13 appeared in the last seven days. Pay is high, with a disclosed median salary of $177,000 per year (range $171,675–$187,000) and only 30 % of ads revealing pay. Frequently required skills include backend development (11 ads), Python (9 ads), CI/CD (7 ads) and AWS (6 ads). The main limitation is that the counts represent unique job ads, not actual vacancies or candidate supply.
+> We found 17 matching Data analyst ads from 15 employers in Bengaluru, Karnataka, India over 60 days, 9 of them in the last week. None of the 17 ads disclosed pay. The most requested skills were Data analysis (9 of 17), Power BI (8 of 17), SQL (8 of 17).
 >
-> **Competitive** (Low confidence). The outlook is Competitive because 20 employers posted 20 ads in a 60‑day window, making pay and ad quality decisive
+> **Competitive** (Low confidence). 15 employers posted 17 matching ads in 60 days, so pay and ad quality will matter.
 
 ## 8. Samples and write-up
 
-- [Two sample runs](samples/README.md), each with the brief as JSON and Markdown and the questions asked
+- [Two sample runs](samples/README.md), each with the brief as JSON and Markdown, the questions asked and the full decision trace
 - [One-page write-up](WRITEUP.md): architecture, the pauses, failure modes and what's next
-
-Both are from the first version of scour. (13 December 2026). I'll redo them on the new platform once the brief pages are finished.
 
 The bugs I hit while building it are tracked in keepsake, my error tracker, with the cause and the fix for each one.
 

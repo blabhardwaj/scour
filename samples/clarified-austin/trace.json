@@ -1,0 +1,803 @@
+[
+  {
+    "seq": 1,
+    "parent_seq": null,
+    "kind": "request.understood",
+    "title": "Understood the request: Engineer in Texas, United States",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:50:43.183+00:00",
+    "finished": "2026-12-13T22:50:43.183+00:00",
+    "input": null,
+    "output": {
+      "role": "Engineer",
+      "location": "Texas, United States",
+      "place_id": "4736286",
+      "seniority": null,
+      "work_mode": null,
+      "currency": null
+    },
+    "reason": null,
+    "tokens_in": 297,
+    "tokens_out": 152,
+    "web_searches": 0
+  },
+  {
+    "seq": 2,
+    "parent_seq": null,
+    "kind": "clarify.asked",
+    "title": "Asked 2 questions: Which specialisation? For example, civil engineer. Search the whole region, or choose one city?",
+    "actor": "rule",
+    "status": "waiting",
+    "started": "2026-12-13T22:50:43.195+00:00",
+    "finished": "2026-12-13T22:50:43.195+00:00",
+    "input": null,
+    "output": {
+      "role": "Which specialisation? For example, civil engineer.",
+      "location": "Search the whole region, or choose one city?"
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 3,
+    "parent_seq": null,
+    "kind": "clarify.answered",
+    "title": "Answered: role Software engineer; location Austin, Texas, United States",
+    "actor": "user",
+    "status": "ok",
+    "started": "2026-12-13T22:51:14.831+00:00",
+    "finished": "2026-12-13T22:51:14.831+00:00",
+    "input": {
+      "role": "Software engineer",
+      "location": "Austin, Texas, United States"
+    },
+    "output": null,
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 4,
+    "parent_seq": null,
+    "kind": "request.understood",
+    "title": "Understood the request: Software engineer in Austin, Texas, United States",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:51:15.810+00:00",
+    "finished": "2026-12-13T22:51:15.810+00:00",
+    "input": null,
+    "output": {
+      "role": "Software engineer",
+      "location": "Austin, Texas, United States",
+      "place_id": "4671654",
+      "seniority": null,
+      "work_mode": null,
+      "currency": null
+    },
+    "reason": null,
+    "tokens_in": 305,
+    "tokens_out": 103,
+    "web_searches": 0
+  },
+  {
+    "seq": 5,
+    "parent_seq": null,
+    "kind": "plan.drafted",
+    "title": "Drafted the plan: Software engineer, Software Developer, Software Engineer II, Software Engineer (Backend), 30 days, web search off",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:51:18.086+00:00",
+    "finished": "2026-12-13T22:51:18.086+00:00",
+    "input": null,
+    "output": {
+      "titles": [
+        "Software engineer",
+        "Software Developer",
+        "Software Engineer II",
+        "Software Engineer (Backend)"
+      ],
+      "window_days": 30,
+      "target": 30,
+      "minimum": 15,
+      "web_search": false,
+      "rationale": "Software engineer is a standard title, but common variants like Software Developer, Software Engineer II, and Software Engineer (Backend) are often used.",
+      "drafted_by": "model"
+    },
+    "reason": "Software engineer is a standard title, but common variants like Software Developer, Software Engineer II, and Software Engineer (Backend) are often used.",
+    "tokens_in": 324,
+    "tokens_out": 574,
+    "web_searches": 0
+  },
+  {
+    "seq": 6,
+    "parent_seq": null,
+    "kind": "plan.approved",
+    "title": "Approved the plan automatically",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:51:18.094+00:00",
+    "finished": "2026-12-13T22:51:18.094+00:00",
+    "input": null,
+    "output": {
+      "titles": [
+        "Software engineer",
+        "Software Developer",
+        "Software Engineer II",
+        "Software Engineer (Backend)"
+      ],
+      "window_days": 30,
+      "target": 30,
+      "minimum": 15,
+      "web_search": false,
+      "rationale": "Software engineer is a standard title, but common variants like Software Developer, Software Engineer II, and Software Engineer (Backend) are often used.",
+      "drafted_by": "model"
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 7,
+    "parent_seq": null,
+    "kind": "tool.proposed",
+    "title": "Round 1: the model proposed 4 calls",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:51:21.353+00:00",
+    "finished": "2026-12-13T22:51:21.353+00:00",
+    "input": null,
+    "output": {
+      "calls": [
+        {
+          "name": "search_company_boards",
+          "args": {
+            "max_age_days": 30,
+            "title": "Software engineer"
+          }
+        },
+        {
+          "name": "search_company_boards",
+          "args": {
+            "max_age_days": 30,
+            "title": "Software Developer"
+          }
+        },
+        {
+          "name": "search_company_boards",
+          "args": {
+            "max_age_days": 30,
+            "title": "Software Engineer II"
+          }
+        },
+        {
+          "name": "search_company_boards",
+          "args": {
+            "max_age_days": 30,
+            "title": "Software Engineer (Backend)"
+          }
+        }
+      ]
+    },
+    "reason": null,
+    "tokens_in": 1975,
+    "tokens_out": 454,
+    "web_searches": 0
+  },
+  {
+    "seq": 8,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched company boards for 'Software engineer', 30 days: 59 boards, 1 ads, 1 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:51:21.361+00:00",
+    "finished": "2026-12-13T22:51:41.840+00:00",
+    "input": {
+      "title": "Software engineer",
+      "max_age_days": 30,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 1,
+      "new": 1,
+      "boards": 59,
+      "dropped": 2182,
+      "board_errors": {},
+      "seconds": 18.73
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 9,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched company boards for 'Software Developer', 30 days: 59 boards, 0 ads, 0 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:51:21.362+00:00",
+    "finished": "2026-12-13T22:51:45.053+00:00",
+    "input": {
+      "title": "Software Developer",
+      "max_age_days": 30,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 0,
+      "new": 0,
+      "boards": 59,
+      "dropped": 375,
+      "board_errors": {},
+      "seconds": 18.78
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 10,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched company boards for 'Software Engineer II', 30 days: 59 boards, 1 ads, 0 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:51:21.364+00:00",
+    "finished": "2026-12-13T22:51:45.064+00:00",
+    "input": {
+      "title": "Software Engineer II",
+      "max_age_days": 30,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 1,
+      "new": 0,
+      "boards": 59,
+      "dropped": 2182,
+      "board_errors": {},
+      "seconds": 16.31
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 11,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched company boards for 'Software Engineer (Backend)', 30 days: 59 boards, 0 ads, 0 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:51:21.366+00:00",
+    "finished": "2026-12-13T22:51:45.083+00:00",
+    "input": {
+      "title": "Software Engineer (Backend)",
+      "max_age_days": 30,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 0,
+      "new": 0,
+      "boards": 59,
+      "dropped": 492,
+      "board_errors": {},
+      "seconds": 19.78
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 12,
+    "parent_seq": null,
+    "kind": "round.checked",
+    "title": "1 relevant ads, minimum 15: broaden, 2 rounds left",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:51:45.091+00:00",
+    "finished": "2026-12-13T22:51:45.091+00:00",
+    "input": null,
+    "output": {
+      "relevant": 1,
+      "minimum": 15,
+      "target": 30,
+      "decision": "broaden"
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 13,
+    "parent_seq": null,
+    "kind": "broaden.chosen",
+    "title": "Turned on web search: Enabling web search will pull additional recent listings from multiple job sites, increasing the number of relevant postings.",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:51:46.752+00:00",
+    "finished": "2026-12-13T22:51:46.752+00:00",
+    "input": null,
+    "output": {
+      "web_search": true
+    },
+    "reason": "Enabling web search will pull additional recent listings from multiple job sites, increasing the number of relevant postings.",
+    "tokens_in": 567,
+    "tokens_out": 340,
+    "web_searches": 0
+  },
+  {
+    "seq": 14,
+    "parent_seq": null,
+    "kind": "tool.proposed",
+    "title": "Round 2: the model proposed 4 calls",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:52:22.181+00:00",
+    "finished": "2026-12-13T22:52:22.181+00:00",
+    "input": null,
+    "output": {
+      "calls": [
+        {
+          "name": "search_web_jobs",
+          "args": {
+            "page": 1,
+            "title": "Software engineer"
+          }
+        },
+        {
+          "name": "search_web_jobs",
+          "args": {
+            "page": 1,
+            "title": "Software Developer"
+          }
+        },
+        {
+          "name": "search_web_jobs",
+          "args": {
+            "page": 1,
+            "title": "Software Engineer II"
+          }
+        },
+        {
+          "name": "search_web_jobs",
+          "args": {
+            "page": 1,
+            "title": "Software Engineer (Backend)"
+          }
+        }
+      ]
+    },
+    "reason": null,
+    "tokens_in": 2955,
+    "tokens_out": 807,
+    "web_searches": 0
+  },
+  {
+    "seq": 15,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched Google Jobs for 'Software engineer', page 1: 8 ads, 8 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:52:22.197+00:00",
+    "finished": "2026-12-13T22:52:52.299+00:00",
+    "input": {
+      "title": "Software engineer",
+      "page": 1,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 8,
+      "new": 8,
+      "boards": 1,
+      "dropped": 2,
+      "board_errors": {},
+      "seconds": 7.33
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 1
+  },
+  {
+    "seq": 16,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched Google Jobs for 'Software Developer', page 1: 2 ads, 2 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:52:22.201+00:00",
+    "finished": "2026-12-13T22:52:52.309+00:00",
+    "input": {
+      "title": "Software Developer",
+      "page": 1,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 2,
+      "new": 2,
+      "boards": 1,
+      "dropped": 7,
+      "board_errors": {},
+      "seconds": 1.33
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 1
+  },
+  {
+    "seq": 17,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched Google Jobs for 'Software Engineer II', page 1: failed, Google Jobs search timed out. Run the search again.",
+    "actor": "system",
+    "status": "error",
+    "started": "2026-12-13T22:52:22.204+00:00",
+    "finished": "2026-12-13T22:52:52.320+00:00",
+    "input": {
+      "title": "Software Engineer II",
+      "page": 1,
+      "chosen_by": "model"
+    },
+    "output": {
+      "seconds": 30.09
+    },
+    "reason": "Google Jobs search timed out. Run the search again.",
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 1
+  },
+  {
+    "seq": 18,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched Google Jobs for 'Software Engineer (Backend)', page 1: 8 ads, 7 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:52:22.206+00:00",
+    "finished": "2026-12-13T22:52:52.331+00:00",
+    "input": {
+      "title": "Software Engineer (Backend)",
+      "page": 1,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 8,
+      "new": 7,
+      "boards": 1,
+      "dropped": 2,
+      "board_errors": {},
+      "seconds": 7.26
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 1
+  },
+  {
+    "seq": 19,
+    "parent_seq": null,
+    "kind": "round.checked",
+    "title": "18 relevant ads, minimum 15: enough",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:52:52.347+00:00",
+    "finished": "2026-12-13T22:52:52.347+00:00",
+    "input": null,
+    "output": {
+      "relevant": 18,
+      "minimum": 15,
+      "target": 30,
+      "decision": "select"
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 20,
+    "parent_seq": null,
+    "kind": "filter.applied",
+    "title": "Kept 18 of 5261 ads seen; reading skills from 18",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:52:52.403+00:00",
+    "finished": "2026-12-13T22:52:52.403+00:00",
+    "input": null,
+    "output": {
+      "fates": {
+        "kept": 18,
+        "location_mismatch": 3942,
+        "title_mismatch": 1282,
+        "too_old": 18,
+        "duplicate": 1
+      },
+      "dropped": {
+        "duplicate": 1,
+        "location_mismatch": 3942,
+        "title_mismatch": 1282,
+        "too_old": 18
+      },
+      "kept": 18,
+      "unknown": {},
+      "analysed": 18,
+      "funnel": [
+        {
+          "stage": "found",
+          "count": 5261
+        },
+        {
+          "stage": "right title",
+          "count": 3979
+        },
+        {
+          "stage": "right place",
+          "count": 37
+        },
+        {
+          "stage": "in window",
+          "count": 19
+        },
+        {
+          "stage": "matches preferences",
+          "count": 19
+        },
+        {
+          "stage": "unique",
+          "count": 18
+        },
+        {
+          "stage": "analysed for skills",
+          "count": 18
+        }
+      ]
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 21,
+    "parent_seq": null,
+    "kind": "skills.batch",
+    "title": "Read skills, batch 2: 6 ads, 44 skills",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:52:54.682+00:00",
+    "finished": "2026-12-13T22:52:54.682+00:00",
+    "input": null,
+    "output": {
+      "batch": 1,
+      "ads": 6,
+      "skills": [
+        "agile",
+        "android",
+        "api design",
+        "apis",
+        "aws",
+        "backend development",
+        "battery fleet",
+        "battery systems",
+        "ci/cd",
+        "cloud",
+        "cloud platform",
+        "css",
+        "data engineering",
+        "databricks",
+        "distributed systems",
+        "django",
+        "frontend development",
+        "full-stack",
+        "git",
+        "grpc",
+        "helm",
+        "html",
+        "incident response",
+        "infrastructure as code",
+        "ios",
+        "java",
+        "javascript",
+        "kubernetes",
+        "large language models",
+        "linux",
+        "machine learning",
+        "mixed-signal processing",
+        "postgresql",
+        "python",
+        "react",
+        "redux",
+        "rest apis",
+        "retrieval-augmented generation",
+        "rust",
+        "snowflake",
+        "swiftui",
+        "tcp/ip",
+        "terraform",
+        "typescript"
+      ],
+      "fallback": false
+    },
+    "reason": null,
+    "tokens_in": 1054,
+    "tokens_out": 695,
+    "web_searches": 0
+  },
+  {
+    "seq": 22,
+    "parent_seq": null,
+    "kind": "skills.batch",
+    "title": "Read skills, batch 1: 12 ads, 72 skills",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:52:55.030+00:00",
+    "finished": "2026-12-13T22:52:55.030+00:00",
+    "input": null,
+    "output": {
+      "batch": 0,
+      "ads": 12,
+      "skills": [
+        "agile",
+        "apache spark",
+        "authorization",
+        "aws",
+        "backend development",
+        "bist",
+        "bitbucket",
+        "bootloaders",
+        "c++",
+        "ci/cd",
+        "confluence",
+        "cybersecurity",
+        "data analysis",
+        "derivatives",
+        "devops",
+        "distributed systems",
+        "docker",
+        "electrical engineering",
+        "embedded systems",
+        "encryption",
+        "express.js",
+        "firmware",
+        "full stack development",
+        "fullstack",
+        "generative ai",
+        "git",
+        "github",
+        "go",
+        "google cloud",
+        "graphql",
+        "identity and access management",
+        "identity platform",
+        "identity provider",
+        "incident response",
+        "insurance",
+        "java",
+        "jira",
+        "junit",
+        "kafka",
+        "kotlin",
+        "kubernetes",
+        "large language models",
+        "linux",
+        "machine learning",
+        "microservice",
+        "microservices",
+        "mongodb",
+        "network security",
+        "object-oriented programming",
+        "okta",
+        "payments",
+        "postgresql",
+        "python",
+        "quality assurance",
+        "quantum",
+        "rabbitmq",
+        "react",
+        "real estate",
+        "rest apis",
+        "rtos",
+        "ruby on rails",
+        "rust",
+        "scrum",
+        "spring",
+        "spring boot",
+        "sql",
+        "system design",
+        "tcp/ip",
+        "test automation",
+        "test-driven development",
+        "typescript",
+        "ux design"
+      ],
+      "fallback": false
+    },
+    "reason": null,
+    "tokens_in": 1809,
+    "tokens_out": 1392,
+    "web_searches": 0
+  },
+  {
+    "seq": 23,
+    "parent_seq": null,
+    "kind": "metrics.computed",
+    "title": "Computed figures from 18 ads: outlook Competitive",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:53:14.312+00:00",
+    "finished": "2026-12-13T22:53:14.312+00:00",
+    "input": null,
+    "output": {
+      "matched": 18,
+      "with_pay": 7,
+      "outlook": "Competitive",
+      "claims": 36
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 24,
+    "parent_seq": null,
+    "kind": "brief.written",
+    "title": "Wrote the summary with the model; every number checked",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:53:14.319+00:00",
+    "finished": "2026-12-13T22:53:14.319+00:00",
+    "input": null,
+    "output": {
+      "written_by": "model",
+      "cited": [
+        "demand.ads",
+        "demand.employers",
+        "demand.recent_7d",
+        "outlook",
+        "pay.band",
+        "pay.disclosed_share",
+        "scope.window_days",
+        "skill.aws",
+        "skill.backend-development",
+        "skill.java",
+        "skill.python"
+      ]
+    },
+    "reason": null,
+    "tokens_in": 2045,
+    "tokens_out": 1365,
+    "web_searches": 0
+  },
+  {
+    "seq": 25,
+    "parent_seq": null,
+    "kind": "run.finished",
+    "title": "Run finished: 18 ads in the brief",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:53:14.334+00:00",
+    "finished": "2026-12-13T22:53:14.334+00:00",
+    "input": null,
+    "output": {
+      "status": "done",
+      "matched": 18
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  }
+]

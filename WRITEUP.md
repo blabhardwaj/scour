@@ -1,19 +1,26 @@
 # scour. technical write-up
 
-scour. is a local hiring-market research workspace for India and the United States. A hiring manager enters a role and selects a city or region. The app checks configured employer boards and saves a brief with demand, pay coverage, skills, an evidence-qualified hiring outlook, and posting links. I chose a small, inspectable source set so every figure can be reproduced from visible evidence.
+scour. turns a hiring request, a role and a place in India or the United States, into a market brief: how many ads there are, what they pay, which skills employers ask for, and how hard the role is to fill. Every figure links to the ads it came from. It runs as a FastAPI service with a React dashboard, and other dashboards can use the same `/api/v1` API and webhooks.
 
 ## Architecture
 
-FastAPI serves the browser interface and owns authentication and search ownership. The intake StateGraph assesses the role and location. A clear request can proceed to scope review. A vague request routes to clarification. An explicit Run search starts a research graph that asks Groq for a typed tool call, validates its scope, fetches Ashby and Greenhouse results, and builds a brief. The tool matches title and location, deduplicates stable IDs and links, and may extend the window from 30 to 60 days. I kept the location and widening rules in Python so the model cannot silently move the search.
+One LangGraph graph runs each request: assess, clarify (pause), plan, review (optional pause), agent, tools, enough?, broaden (at most twice), select, skills (batches in parallel) and write the brief. Groq `gpt-oss-120b` makes the real choices. It drafts the search titles and window, picks each tool call (employer boards or Google Jobs, which title, which page) and chooses how to broaden when there are too few ads. Code checks every choice: only approved titles, window limits, a call budget and at most 6 web searches a run. Rejected calls are logged, not silently fixed. Ads come from 59 Ashby, Greenhouse and Lever boards with no key, and from Google Jobs through SerpApi's free plan, which is the only route to LinkedIn, Indeed and Naukri listings.
 
 ## Human in the loop
 
-LangGraph interrupts before research when it needs more information. SQLite persists the thread, and the application verifies search ownership and the current interruption ID before accepting answers. Engineer in Texas paused for role specialisation and location. After I chose software engineer in Austin, the same search resumed and retained both questions and answers. A second vague answer sends the user back to the editor.
+A vague request ("Engineer in Texas") pauses with up to three questions and shows up in the Inbox. The answers resume the same LangGraph thread from its SQLite checkpoint. If plan review is on, a second pause shows the model's plan for approval or editing. Location and role never change on their own. When the model widens the window or turns on web search, that step is written into the brief's notes and the trace.
 
-## Evidence and failure modes
+## Keeping numbers honest
 
-Python computes demand and pay summaries. Groq reads redacted excerpts in batches to propose skills, and the code checks each skill against its cited excerpt. A model error can fall back to local skill matching. Rate limits and timeouts leave the previous brief available. The live Bengaluru run reviewed 21 postings and Austin reviewed four. Neither had enough comparable structured pay for a salary band. Coverage depends on the configured employer boards. The brief cannot establish total market vacancies or candidate supply.
+Python computes every figure as a claim with a formula, a confidence level and the ads it counts. The hiring outlook is always Favourable, Competitive or Hard to fill, set by a rule. The model writes the summary, but the text is kept only if every number in it appears in the claims it cites. Otherwise a template writes it from the same claims. The dashboard shows who decided each step (model, rule, tool or you), and any figure opens to the ads counted and not counted.
 
-## What I would improve
+## Failure modes I have seen
 
-I would first broaden employer coverage and build a benchmark for matching title variants, location aliases and compensation periods. I would add durable hosting with monitored quotas and longer-running jobs if usage grew. The current SQLite deployment targets a single local process, and its scoped data and evidence links make the assumptions easy to inspect in a review.
+- Groq rate limits. The Bengaluru sample fell back to the template summary and says so.
+- A Google Jobs search timing out. The step is marked failed, the run carries on with the other calls, and the Sources page shows that day as partly failed.
+- Too few ads. The model broadens at most twice, then the brief reports what it found with Low confidence instead of guessing.
+- Quota. SerpApi gives 250 searches a month. scour. stops at 240. Weekly scheduled runs skip web search when fewer than 46 are left, so 40 stay for runs people start, and the brief notes why.
+
+## Limits and what's next
+
+Counts are ads found in the searched sources, not every vacancy, and say nothing about candidate supply. Pay bands need 5 ads with pay in one currency and period. Indian ads rarely publish pay, so Bengaluru often has no band. The model reads at most 48 ads a run for skills. Next I would add more sources whose terms allow this use, API tokens for integrations instead of the session cookie, private hosting, and a test set for matching title variants and pay periods.

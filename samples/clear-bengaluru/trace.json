@@ -1,0 +1,690 @@
+[
+  {
+    "seq": 1,
+    "parent_seq": null,
+    "kind": "request.understood",
+    "title": "Understood the request: Data analyst in Bengaluru, Karnataka, India",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:50:43.955+00:00",
+    "finished": "2026-12-13T22:50:43.955+00:00",
+    "input": null,
+    "output": {
+      "role": "Data analyst",
+      "location": "Bengaluru, Karnataka, India",
+      "place_id": "1277333",
+      "seniority": null,
+      "work_mode": null,
+      "currency": null
+    },
+    "reason": null,
+    "tokens_in": 302,
+    "tokens_out": 142,
+    "web_searches": 0
+  },
+  {
+    "seq": 2,
+    "parent_seq": null,
+    "kind": "plan.drafted",
+    "title": "Drafted the plan: Data analyst, Business Data Analyst, Data Insights Analyst, 30 days, web search on",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:50:45.778+00:00",
+    "finished": "2026-12-13T22:50:45.778+00:00",
+    "input": null,
+    "output": {
+      "titles": [
+        "Data analyst",
+        "Business Data Analyst",
+        "Data Insights Analyst"
+      ],
+      "window_days": 30,
+      "target": 30,
+      "minimum": 15,
+      "web_search": true,
+      "rationale": "Data analyst is a common role but alternative titles like Business Data Analyst and Data Insights Analyst are frequently used, so we include them and plan to search the market.",
+      "drafted_by": "model"
+    },
+    "reason": "Data analyst is a common role but alternative titles like Business Data Analyst and Data Insights Analyst are frequently used, so we include them and plan to search the market.",
+    "tokens_in": 326,
+    "tokens_out": 340,
+    "web_searches": 0
+  },
+  {
+    "seq": 3,
+    "parent_seq": null,
+    "kind": "plan.approved",
+    "title": "Approved the plan automatically",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:50:45.786+00:00",
+    "finished": "2026-12-13T22:50:45.786+00:00",
+    "input": null,
+    "output": {
+      "titles": [
+        "Data analyst",
+        "Business Data Analyst",
+        "Data Insights Analyst"
+      ],
+      "window_days": 30,
+      "target": 30,
+      "minimum": 15,
+      "web_search": true,
+      "rationale": "Data analyst is a common role but alternative titles like Business Data Analyst and Data Insights Analyst are frequently used, so we include them and plan to search the market.",
+      "drafted_by": "model"
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 4,
+    "parent_seq": null,
+    "kind": "tool.proposed",
+    "title": "Round 1: the model proposed 4 calls",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:50:49.712+00:00",
+    "finished": "2026-12-13T22:50:49.712+00:00",
+    "input": null,
+    "output": {
+      "calls": [
+        {
+          "name": "search_web_jobs",
+          "args": {
+            "page": 1,
+            "title": "Data analyst"
+          }
+        },
+        {
+          "name": "search_company_boards",
+          "args": {
+            "max_age_days": 30,
+            "title": "Data analyst"
+          }
+        },
+        {
+          "name": "search_company_boards",
+          "args": {
+            "max_age_days": 30,
+            "title": "Business Data Analyst"
+          }
+        },
+        {
+          "name": "search_company_boards",
+          "args": {
+            "max_age_days": 30,
+            "title": "Data Insights Analyst"
+          }
+        }
+      ]
+    },
+    "reason": null,
+    "tokens_in": 2207,
+    "tokens_out": 693,
+    "web_searches": 0
+  },
+  {
+    "seq": 5,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched Google Jobs for 'Data analyst', page 1: 9 ads, 9 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:50:49.726+00:00",
+    "finished": "2026-12-13T22:51:20.328+00:00",
+    "input": {
+      "title": "Data analyst",
+      "page": 1,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 9,
+      "new": 9,
+      "boards": 1,
+      "dropped": 1,
+      "board_errors": {},
+      "seconds": 6.98
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 1
+  },
+  {
+    "seq": 6,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched company boards for 'Data analyst', 30 days: 58 boards, 0 ads, 0 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:50:49.728+00:00",
+    "finished": "2026-12-13T22:51:20.363+00:00",
+    "input": {
+      "title": "Data analyst",
+      "max_age_days": 30,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 0,
+      "new": 0,
+      "boards": 58,
+      "dropped": 545,
+      "board_errors": {
+        "Outreach": "Request timed out"
+      },
+      "seconds": 30.58
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 7,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched company boards for 'Business Data Analyst', 30 days: 59 boards, 0 ads, 0 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:50:49.730+00:00",
+    "finished": "2026-12-13T22:51:20.717+00:00",
+    "input": {
+      "title": "Business Data Analyst",
+      "max_age_days": 30,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 0,
+      "new": 0,
+      "boards": 59,
+      "dropped": 529,
+      "board_errors": {},
+      "seconds": 19.47
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 8,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched company boards for 'Data Insights Analyst', 30 days: 59 boards, 0 ads, 0 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:50:49.733+00:00",
+    "finished": "2026-12-13T22:51:20.733+00:00",
+    "input": {
+      "title": "Data Insights Analyst",
+      "max_age_days": 30,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 0,
+      "new": 0,
+      "boards": 59,
+      "dropped": 529,
+      "board_errors": {},
+      "seconds": 20.28
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 9,
+    "parent_seq": null,
+    "kind": "round.checked",
+    "title": "9 relevant ads, minimum 15: broaden, 2 rounds left",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:51:20.745+00:00",
+    "finished": "2026-12-13T22:51:20.745+00:00",
+    "input": null,
+    "output": {
+      "relevant": 9,
+      "minimum": 15,
+      "target": 30,
+      "decision": "broaden"
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 10,
+    "parent_seq": null,
+    "kind": "broaden.chosen",
+    "title": "Widened the window from 30 to 60 days: Increasing the date range can capture older postings on company boards, helping reach the target of 15 listings.",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:51:23.720+00:00",
+    "finished": "2026-12-13T22:51:23.720+00:00",
+    "input": null,
+    "output": {
+      "window_days": 60
+    },
+    "reason": "Increasing the date range can capture older postings on company boards, helping reach the target of 15 listings.",
+    "tokens_in": 561,
+    "tokens_out": 381,
+    "web_searches": 0
+  },
+  {
+    "seq": 11,
+    "parent_seq": null,
+    "kind": "tool.proposed",
+    "title": "Round 2: the model proposed 4 calls",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:51:30.037+00:00",
+    "finished": "2026-12-13T22:51:30.037+00:00",
+    "input": null,
+    "output": {
+      "calls": [
+        {
+          "name": "search_web_jobs",
+          "args": {
+            "page": 2,
+            "title": "Data analyst"
+          }
+        },
+        {
+          "name": "search_company_boards",
+          "args": {
+            "max_age_days": 60,
+            "title": "Data analyst"
+          }
+        },
+        {
+          "name": "search_company_boards",
+          "args": {
+            "max_age_days": 60,
+            "title": "Business Data Analyst"
+          }
+        },
+        {
+          "name": "search_company_boards",
+          "args": {
+            "max_age_days": 60,
+            "title": "Data Insights Analyst"
+          }
+        }
+      ]
+    },
+    "reason": null,
+    "tokens_in": 2943,
+    "tokens_out": 1005,
+    "web_searches": 0
+  },
+  {
+    "seq": 12,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched Google Jobs for 'Data analyst', page 2: 7 ads, 7 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:51:30.315+00:00",
+    "finished": "2026-12-13T22:51:45.531+00:00",
+    "input": {
+      "title": "Data analyst",
+      "page": 2,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 7,
+      "new": 7,
+      "boards": 1,
+      "dropped": 2,
+      "board_errors": {},
+      "seconds": 4.52
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 1
+  },
+  {
+    "seq": 13,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched company boards for 'Data analyst', 60 days: 59 boards, 1 ads, 1 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:51:30.563+00:00",
+    "finished": "2026-12-13T22:51:45.544+00:00",
+    "input": {
+      "title": "Data analyst",
+      "max_age_days": 60,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 1,
+      "new": 1,
+      "boards": 59,
+      "dropped": 544,
+      "board_errors": {},
+      "seconds": 14.97
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 14,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched company boards for 'Business Data Analyst', 60 days: 59 boards, 0 ads, 0 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:51:31.268+00:00",
+    "finished": "2026-12-13T22:51:45.563+00:00",
+    "input": {
+      "title": "Business Data Analyst",
+      "max_age_days": 60,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 0,
+      "new": 0,
+      "boards": 59,
+      "dropped": 529,
+      "board_errors": {},
+      "seconds": 13.62
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 15,
+    "parent_seq": null,
+    "kind": "tool.called",
+    "title": "Searched company boards for 'Data Insights Analyst', 60 days: 59 boards, 0 ads, 0 new",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:51:31.515+00:00",
+    "finished": "2026-12-13T22:51:45.575+00:00",
+    "input": {
+      "title": "Data Insights Analyst",
+      "max_age_days": 60,
+      "chosen_by": "model"
+    },
+    "output": {
+      "returned": 0,
+      "new": 0,
+      "boards": 59,
+      "dropped": 529,
+      "board_errors": {},
+      "seconds": 13.34
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 16,
+    "parent_seq": null,
+    "kind": "round.checked",
+    "title": "17 relevant ads, minimum 15: enough",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:51:45.588+00:00",
+    "finished": "2026-12-13T22:51:45.588+00:00",
+    "input": null,
+    "output": {
+      "relevant": 17,
+      "minimum": 15,
+      "target": 30,
+      "decision": "select"
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 17,
+    "parent_seq": null,
+    "kind": "filter.applied",
+    "title": "Kept 17 of 3225 ads seen; reading skills from 17",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:51:45.626+00:00",
+    "finished": "2026-12-13T22:51:45.626+00:00",
+    "input": null,
+    "output": {
+      "fates": {
+        "kept": 17,
+        "location_mismatch": 33,
+        "title_mismatch": 3174,
+        "too_old": 1
+      },
+      "dropped": {
+        "location_mismatch": 33,
+        "title_mismatch": 3174,
+        "too_old": 1
+      },
+      "kept": 17,
+      "unknown": {},
+      "analysed": 17,
+      "funnel": [
+        {
+          "stage": "found",
+          "count": 3225
+        },
+        {
+          "stage": "right title",
+          "count": 51
+        },
+        {
+          "stage": "right place",
+          "count": 18
+        },
+        {
+          "stage": "in window",
+          "count": 17
+        },
+        {
+          "stage": "matches preferences",
+          "count": 17
+        },
+        {
+          "stage": "unique",
+          "count": 17
+        },
+        {
+          "stage": "analysed for skills",
+          "count": 17
+        }
+      ]
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 18,
+    "parent_seq": null,
+    "kind": "skills.batch",
+    "title": "Read skills, batch 2: 5 ads, 33 skills",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:51:47.594+00:00",
+    "finished": "2026-12-13T22:51:47.594+00:00",
+    "input": null,
+    "output": {
+      "batch": 1,
+      "ads": 5,
+      "skills": [
+        "accounting",
+        "agile",
+        "ai",
+        "business intelligence",
+        "customer support",
+        "cybersecurity",
+        "data analysis",
+        "data engineering",
+        "data science",
+        "data visualisation",
+        "dbt",
+        "ead",
+        "expected credit loss",
+        "financial analysis",
+        "forecasting",
+        "fp&a",
+        "ind as 109",
+        "lgd",
+        "looker",
+        "metabase",
+        "microsoft office",
+        "pd",
+        "power bi",
+        "python",
+        "quality assurance",
+        "sap",
+        "snowflake",
+        "sql",
+        "statistics",
+        "stripe",
+        "tableau",
+        "ux design",
+        "vba"
+      ],
+      "fallback": false
+    },
+    "reason": null,
+    "tokens_in": 956,
+    "tokens_out": 541,
+    "web_searches": 0
+  },
+  {
+    "seq": 19,
+    "parent_seq": null,
+    "kind": "skills.batch",
+    "title": "Read skills, batch 1: 12 ads, 31 skills",
+    "actor": "model",
+    "status": "ok",
+    "started": "2026-12-13T22:51:48.763+00:00",
+    "finished": "2026-12-13T22:51:48.763+00:00",
+    "input": null,
+    "output": {
+      "batch": 0,
+      "ads": 12,
+      "skills": [
+        "accounting",
+        "agile",
+        "ai-enabled solutions",
+        "automation",
+        "azure",
+        "business intelligence",
+        "customer support",
+        "data analysis",
+        "data engineering",
+        "data modelling",
+        "data science",
+        "data structures",
+        "dax",
+        "excel",
+        "forecasting",
+        "generative ai",
+        "informatica",
+        "microsoft office",
+        "power bi",
+        "power query",
+        "process improvement",
+        "process optimization",
+        "python",
+        "risk management",
+        "sap",
+        "sap s/4hana",
+        "sql",
+        "stakeholder management",
+        "statistics",
+        "supply chain",
+        "tableau"
+      ],
+      "fallback": false
+    },
+    "reason": null,
+    "tokens_in": 1784,
+    "tokens_out": 971,
+    "web_searches": 0
+  },
+  {
+    "seq": 20,
+    "parent_seq": null,
+    "kind": "metrics.computed",
+    "title": "Computed figures from 17 ads: outlook Competitive",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:52:22.265+00:00",
+    "finished": "2026-12-13T22:52:22.265+00:00",
+    "input": null,
+    "output": {
+      "matched": 17,
+      "with_pay": 0,
+      "outlook": "Competitive",
+      "claims": 36
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 21,
+    "parent_seq": null,
+    "kind": "brief.written",
+    "title": "Wrote the summary from the template",
+    "actor": "rule",
+    "status": "ok",
+    "started": "2026-12-13T22:52:22.270+00:00",
+    "finished": "2026-12-13T22:52:22.270+00:00",
+    "input": null,
+    "output": {
+      "written_by": "template",
+      "cited": [
+        "demand.ads",
+        "demand.employers",
+        "demand.recent_7d",
+        "pay.disclosed_share",
+        "scope.window_days",
+        "skill.data-analysis",
+        "skill.power-bi",
+        "skill.sql"
+      ]
+    },
+    "reason": "model call failed: RateLimitError",
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  },
+  {
+    "seq": 22,
+    "parent_seq": null,
+    "kind": "run.finished",
+    "title": "Run finished: 17 ads in the brief",
+    "actor": "system",
+    "status": "ok",
+    "started": "2026-12-13T22:52:22.288+00:00",
+    "finished": "2026-12-13T22:52:22.288+00:00",
+    "input": null,
+    "output": {
+      "status": "done",
+      "matched": 17
+    },
+    "reason": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "web_searches": 0
+  }
+]
