@@ -104,12 +104,13 @@ export function useCancelRun() {
   });
 }
 
-export function useRunAgain() {
+export function useRunAgainWith(scoutId: string) {
   const refresh = useRefreshRuns();
   const queries = useQueryClient();
   return useMutation({
-    mutationFn: (scoutId: string) => api<Schemas["RunOut"]>(`/api/v1/scouts/${scoutId}/runs`, { method: "POST", body: {} }),
-    onSuccess: (run) => Promise.all([refresh(), queries.invalidateQueries({ queryKey: ["scout", run.scout_id] })]),
+    mutationFn: (body: Schemas["RunIn"] = {}) =>
+      api<Schemas["RunOut"]>(`/api/v1/scouts/${scoutId}/runs`, { method: "POST", body }),
+    onSuccess: () => Promise.all([refresh(), queries.invalidateQueries({ queryKey: ["scout", scoutId] })]),
   });
 }
 
@@ -137,4 +138,18 @@ export function useRunEvents(runId: string | undefined, initialStatus: string | 
     return () => source.close();
   }, [runId, generation, queries]);
   return { steps, status, reopen: () => { setStatus("queued"); setGeneration((n) => n + 1); } };
+}
+
+export type Posting = Schemas["PostingOut"];
+export type PostingFilter = { fate?: string; source?: string; q?: string; offset?: number; limit?: number };
+
+export function usePostings(runId: string | undefined, filter: PostingFilter) {
+  const params = new URLSearchParams(Object.entries(filter).filter(([, value]) => value !== undefined && value !== "")
+    .map(([key, value]) => [key, String(value)]));
+  return useQuery({
+    queryKey: ["postings", runId, params.toString()],
+    queryFn: () => api<Schemas["PostingsPage"]>(`/api/v1/runs/${runId}/postings?${params}`),
+    enabled: Boolean(runId),
+    placeholderData: (previous) => previous,
+  });
 }

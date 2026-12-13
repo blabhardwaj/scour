@@ -127,16 +127,62 @@ class StepOut(BaseModel):
     web_searches: int | None
 
 
+class PostingOut(BaseModel):
+    id: str
+    provider_id: str
+    source: str
+    via: str | None
+    url: str | None
+    title: str
+    title_group: str | None
+    company: str | None
+    location: str | None
+    created: str | None
+    date_estimated: bool
+    undated: bool
+    pay: dict[str, Any] | None
+    work_mode: str | None
+    seniority: str | None
+    fate: str
+    fate_reason: str | None
+    duplicate_of: str | None
+    found_by_step: int | None
+
+
+class PostingsPage(BaseModel):
+    total: int
+    items: list[PostingOut]
+
+
 class FunnelStage(BaseModel):
     stage: str
     count: int
 
 
+class ClaimOut(BaseModel):
+    label: str
+    value: Any = None
+    unit: str | None
+    numerator: float | None
+    denominator: float | None
+    formula: str | None
+    confidence: str
+    confidence_reason: str | None
+    caveats: list[str]
+    posting_ids: list[str]
+
+
+class SuggestionOut(BaseModel):
+    key: SuggestionKey
+    text: str
+    action: dict[str, Any] | None
+
+
 class RunDetail(RunOut):
     brief: dict[str, Any] | None
     pause: "PauseOut | None"
-    claims: dict[str, dict[str, Any]]
-    suggestions: list[dict[str, Any]]
+    claims: dict[str, ClaimOut]
+    suggestions: list[SuggestionOut]
     funnel: list[FunnelStage] | None
 
 
@@ -366,7 +412,7 @@ def create_scout(payload: ScoutIn, request: HTTPRequest, user=Depends(session_us
     return {"scout": scout_out(scout), "run": run_out(run) if run else None}
 
 
-@router.post("/scouts/{scout_id}/runs", status_code=202)
+@router.post("/scouts/{scout_id}/runs", status_code=202, response_model=RunOut)
 def create_run(scout_id: str, request: HTTPRequest, payload: RunIn | None = None, user=Depends(session_user)):
     with request.app.state.sessions() as session:
         scout = owned_scout(session, scout_id, user)
@@ -444,7 +490,7 @@ POSTING_FIELDS = ("id", "provider_id", "source", "via", "url", "title", "title_g
                   "found_by_step")
 
 
-@router.get("/runs/{run_id}/postings")
+@router.get("/runs/{run_id}/postings", response_model=PostingsPage)
 def list_postings(run_id: str, request: HTTPRequest, fate: str | None = None, source: str | None = None,
                   q: str | None = None, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
                   user=Depends(session_user)):

@@ -9,11 +9,15 @@ function amount(value: number, currency: string, interval: string, round: (n: nu
   return round(value).toLocaleString("en-IN");
 }
 
+export function payRange(currency: string, interval: string, lower: number, upper: number) {
+  const unit = interval !== "1 YEAR" ? "" : currency === "INR" && lower >= 100_000 ? " L" : lower >= 1000 ? "k" : "";
+  const symbol = SYMBOLS[currency] ?? `${currency} `;
+  const low = amount(lower, currency, interval, Math.floor), high = amount(upper, currency, interval, Math.ceil);
+  return `${symbol}${low === high ? low : `${low}–${high}`}${unit} ${PERIODS[interval] ?? ""}`.trim();
+}
+
 export function payBand(band: Schemas["PayBandOut"]) {
-  const unit = band.interval !== "1 YEAR" ? "" : band.currency === "INR" && band.lower >= 100_000 ? " L" : band.lower >= 1000 ? "k" : "";
-  const symbol = SYMBOLS[band.currency] ?? `${band.currency} `;
-  const period = PERIODS[band.interval] ?? "";
-  return `${symbol}${amount(band.lower, band.currency, band.interval, Math.floor)}–${amount(band.upper, band.currency, band.interval, Math.ceil)}${unit} ${period}`.trim();
+  return payRange(band.currency, band.interval, band.lower, band.upper);
 }
 
 export function relativeTime(iso: string, now = Date.now()) {

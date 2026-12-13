@@ -526,6 +526,29 @@ export interface components {
             /** Archived */
             archived: boolean;
         };
+        /** ClaimOut */
+        ClaimOut: {
+            /** Label */
+            label: string;
+            /** Value */
+            value?: unknown;
+            /** Unit */
+            unit: string | null;
+            /** Numerator */
+            numerator: number | null;
+            /** Denominator */
+            denominator: number | null;
+            /** Formula */
+            formula: string | null;
+            /** Confidence */
+            confidence: string;
+            /** Confidence Reason */
+            confidence_reason: string | null;
+            /** Caveats */
+            caveats: string[];
+            /** Posting Ids */
+            posting_ids: string[];
+        };
         /** Clarification */
         Clarification: {
             /** Pause Id */
@@ -673,6 +696,56 @@ export interface components {
             /** Titles */
             titles?: string[] | null;
         };
+        /** PostingOut */
+        PostingOut: {
+            /** Id */
+            id: string;
+            /** Provider Id */
+            provider_id: string;
+            /** Source */
+            source: string;
+            /** Via */
+            via: string | null;
+            /** Url */
+            url: string | null;
+            /** Title */
+            title: string;
+            /** Title Group */
+            title_group: string | null;
+            /** Company */
+            company: string | null;
+            /** Location */
+            location: string | null;
+            /** Created */
+            created: string | null;
+            /** Date Estimated */
+            date_estimated: boolean;
+            /** Undated */
+            undated: boolean;
+            /** Pay */
+            pay: {
+                [key: string]: unknown;
+            } | null;
+            /** Work Mode */
+            work_mode: string | null;
+            /** Seniority */
+            seniority: string | null;
+            /** Fate */
+            fate: string;
+            /** Fate Reason */
+            fate_reason: string | null;
+            /** Duplicate Of */
+            duplicate_of: string | null;
+            /** Found By Step */
+            found_by_step: number | null;
+        };
+        /** PostingsPage */
+        PostingsPage: {
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["PostingOut"][];
+        };
         /** Registration */
         Registration: {
             /** Email */
@@ -730,14 +803,10 @@ export interface components {
             pause: components["schemas"]["PauseOut"] | null;
             /** Claims */
             claims: {
-                [key: string]: {
-                    [key: string]: unknown;
-                };
+                [key: string]: components["schemas"]["ClaimOut"];
             };
             /** Suggestions */
-            suggestions: {
-                [key: string]: unknown;
-            }[];
+            suggestions: components["schemas"]["SuggestionOut"][];
             /** Funnel */
             funnel: components["schemas"]["FunnelStage"][] | null;
         };
@@ -1016,6 +1085,20 @@ export interface components {
             tokens_out: number | null;
             /** Web Searches */
             web_searches: number | null;
+        };
+        /** SuggestionOut */
+        SuggestionOut: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "add_title_variant" | "widen_window" | "enable_web_search" | "drop_preference" | "pay_rarely_disclosed";
+            /** Text */
+            text: string;
+            /** Action */
+            action: {
+                [key: string]: unknown;
+            } | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1339,7 +1422,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RunOut"];
                 };
             };
             /** @description Validation Error */
@@ -1472,7 +1555,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PostingsPage"];
                 };
             };
             /** @description Validation Error */
