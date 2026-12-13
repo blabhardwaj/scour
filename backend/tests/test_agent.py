@@ -3,9 +3,9 @@ from groq import APITimeoutError, RateLimitError
 import pytest
 from langgraph.types import Command
 
-from agent import MAX_WEB_CALLS, build_graph, groq_failure, run_search
-from intake import Request
-from jobs import JobPage, JobsError
+from scour.agent.graph import MAX_WEB_CALLS, build_graph, groq_failure, run_search
+from scour.agent.intake import Request
+from scour.sources import JobPage, JobsError
 from conftest import FakeBoards, FakeModel, NOW, fake_deps, posting
 
 BENGALURU = Request(role="Data analyst", location="Bengaluru, Karnataka, India", place_id="1277333")

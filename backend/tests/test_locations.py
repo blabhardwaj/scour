@@ -1,5 +1,5 @@
-from jobs import JobQuery, matching_location
-from locations import PLACES, matches_place, suggest
+from scour.sources import JobQuery, matching_location
+from scour.places import PLACES, matches_place, suggest
 
 
 def test_city_suggestions_distinguish_same_name_and_accept_aliases():

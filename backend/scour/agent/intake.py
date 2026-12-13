@@ -3,7 +3,7 @@ from typing import Literal
 from langgraph.types import interrupt
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from locations import PLACES, normalise
+from scour.places import PLACES, normalise
 
 BROAD_ROLES = {"engineer", "developer", "analyst", "manager", "consultant", "associate", "specialist",
                "designer", "any", "unsure"}

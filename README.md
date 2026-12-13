@@ -8,12 +8,12 @@ Use Python 3.12. From the checkout in PowerShell, run
 
 ~~~powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
+uv pip install --python .venv\Scripts\python.exe -e "backend[dev]"
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
-.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8502
+.venv\Scripts\python.exe -m uvicorn scour.api.main:app --host 127.0.0.1 --port 8502
 ~~~
 
-Open http://127.0.0.1:8502 and create an account with a password of at least 12 characters. Choose a city or region from the suggestions to save its country and region with the request. The bundled GeoNames data covers India and the United States and requires no API key. See [location data attribution](data/README.md). Submitted requests persist in Saved searches. The status filter lets you find and restore archived searches. A page reload clears unsubmitted inputs.
+Open http://127.0.0.1:8502 and create an account with a password of at least 12 characters. Choose a city or region from the suggestions to save its country and region with the request. The bundled GeoNames data covers India and the United States and requires no API key. See [location data attribution](backend/scour/data/README.md). Submitted requests persist in Saved searches. The status filter lets you find and restore archived searches. A page reload clears unsubmitted inputs.
 
 Accounts, sessions and LangGraph checkpoints use SQLite files under the ignored .local directory. Set SCOUR_DATA_DIR to use a different private directory. Use a single Uvicorn worker for this local implementation. Before any shared deployment, configure HTTPS and secure cookies with SCOUR_SECURE_COOKIE=1, persistent storage and login protection. Accounts currently have individual workspaces without invitations or role permissions.
 
@@ -26,6 +26,10 @@ Sign-in, location selection and clarification work offline. To run research, set
 
 Open the saved brief from the dashboard. Numbered references jump to the underlying postings. Download either format from the brief. Board coverage and pay availability vary between runs. A failed rerun leaves the last saved brief available.
 
+## Layout
+
+The Python package is in `backend/scour` (`agent`, `sources`, `analysis`, `api`, `data`), with tests in `backend/tests` and settings in `backend/pyproject.toml`. The current browser UI is in `web/`.
+
 ## Assessment materials
 
 - [Two live sample briefs](samples/README.md)
@@ -34,15 +38,16 @@ Open the saved brief from the dashboard. Numbered references jump to the underly
 ## Test
 
 ~~~powershell
-.venv\Scripts\python.exe -m pytest -q
+cd backend
+..\.venv\Scripts\python.exe -m pytest -q
 ~~~
 
 ## Check provider access
 
-Run the probe for ashby, groq or all. Ashby requires no credentials.
+Run the probe for boards, web, groq or all. Boards require no credentials; web needs `SERPAPI_API_KEY` and groq needs `GROQ_API_KEY`.
 
 ~~~powershell
-.venv\Scripts\python.exe provider_probe.py all
+.venv\Scripts\python.exe -m scour.probe all
 ~~~
 
 The Ashby check reports coverage and field counts for Bengaluru and Austin from seven configured public employer boards. These counts describe the checked sample. The adapter does not estimate regional market totals. The Groq check uses an empty synthetic result to verify tool calling and strict schema output in separate calls. The probe prints no credentials, raw listings or provider error bodies.

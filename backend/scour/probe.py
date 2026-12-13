@@ -1,16 +1,16 @@
 import argparse
 import json
 import os
-from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from pydantic import BaseModel, ConfigDict
 
-from agent import BoardArgs, search_company_boards
-from jobs import Ashby, GoogleJobs, Greenhouse, JobQuery, JobsError, Lever, search_boards
-from locations import PLACES
+from scour.agent.graph import BoardArgs, search_company_boards
+from scour.sources import Ashby, GoogleJobs, Greenhouse, JobQuery, JobsError, Lever, search_boards
+from scour import REPO
+from scour.places import PLACES
 
 
 class SchemaCheck(BaseModel):
@@ -83,7 +83,7 @@ def main():
     parser = argparse.ArgumentParser(description="Check provider access without printing keys or job ads.")
     parser.add_argument("provider", choices=("boards", "web", "groq", "all"), default="all", nargs="?")
     requested = parser.parse_args().provider
-    load_dotenv(Path(__file__).with_name(".env"))
+    load_dotenv(REPO / ".env")
     groups = {"boards": (), "web": ("SERPAPI_API_KEY",), "groq": ("GROQ_API_KEY",)}
     report = {}
     ok = True

@@ -1,0 +1,184 @@
+from datetime import datetime
+import re
+from threading import Lock
+import time
+from typing import Literal
+from urllib.parse import urlsplit
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field
+
+from scour.places import matches_place
+
+
+LOCATION_ALIASES = {"bangalore": "bengaluru", "tx": "texas"}
+COUNTRY_NAMES = {"in": {"in", "ind", "india"}, "us": {"us", "usa", "united states"}}
+GENERIC_WORDS = {"senior", "sr", "junior", "jr", "lead", "staff", "principal", "i", "ii", "iii", "iv"}
+CACHE_SECONDS = 600
+_cache = {}
+_cache_lock = Lock()
+
+
+class JobQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    country: Literal["in", "us"]
+    title: str = Field(min_length=1, max_length=120)
+    location: str = Field(min_length=1, max_length=120)
+    max_age_days: int = Field(ge=1, le=90)
+
+
+class PayRange(BaseModel):
+    currency: str
+    interval: str
+    minimum: float = Field(gt=0, allow_inf_nan=False)
+    maximum: float = Field(gt=0, allow_inf_nan=False)
+
+
+class JobPosting(BaseModel):
+    id: str
+    title: str
+    location: str
+    company: str
+    snippet: str | None
+    created: datetime
+    url: str
+    pay: PayRange | None
+    source: Literal["Ashby", "Greenhouse", "Lever", "Google Jobs"] = "Ashby"
+    via: str | None = None
+    date_estimated: bool = False
+    undated: bool = False
+
+
+class JobPage(BaseModel):
+    query: JobQuery
+    postings: list[JobPosting]
+    skipped: int = 0
+    boards_checked: list[str] = Field(default_factory=list)
+    board_errors: dict[str, str] = Field(default_factory=dict)
+    detail_errors: int = 0
+    next_page: str | None = None
+
+
+class JobsError(Exception):
+    def __init__(self, message, *, status_code=503, retry_after=None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after = retry_after
+
+
+def tokens(text):
+    return set(re.findall(r"[a-z0-9]+", text.casefold()))
+
+
+def title_matches(searched, title):
+    terms = tokens(searched) - GENERIC_WORDS
+    return bool(terms) and terms <= tokens(title)
+
+
+def location_tokens(text):
+    return {LOCATION_ALIASES.get(word, word) for word in tokens(text)}
+
+
+def matching_location(job, query, place=None):
+    primary = (job.get("address") or {}).get("postalAddress") or {}
+    places = [(job.get("location") or "", primary)]
+    places.extend(
+        (place.get("location") or "", place.get("address") or {})
+        for place in job.get("secondaryLocations") or []
+    )
+    requested = location_tokens(query.location)
+    allowed = COUNTRY_NAMES[query.country]
+    for name, address in places:
+        if place is not None:
+            if matches_place(place, name, address):
+                return name or address.get("addressLocality") or place.label
+            continue
+        country = (address.get("addressCountry") or "").casefold().strip()
+        if country and country not in allowed:
+            continue
+        parts = [name, address.get("addressLocality"), address.get("addressRegion"), country]
+        observed = location_tokens(" ".join(part for part in parts if part))
+        observed.update(word for code in allowed for word in tokens(code))
+        if requested and requested <= observed:
+            return name or address.get("addressLocality") or query.location
+    return None
+
+
+def compensation(job):
+    info = job.get("compensation") or {}
+    components = info.get("summaryComponents") or []
+    salaries = [value for value in components if value.get("compensationType") == "Salary"]
+    if len(salaries) != 1:
+        return None
+    salary = salaries[0]
+    try:
+        pay = PayRange(currency=salary.get("currencyCode"), interval=salary.get("interval"),
+                       minimum=salary.get("minValue"), maximum=salary.get("maxValue"))
+    except ValueError:
+        return None
+    return pay if pay.minimum <= pay.maximum and pay.interval in {"1 YEAR", "1 HOUR"} else None
+
+
+def https_url(value, host=None):
+    url = urlsplit(value)
+    if url.scheme != "https" or not url.hostname or url.username or url.password:
+        raise ValueError("Invalid job URL.")
+    if host and url.hostname != host:
+        raise ValueError("Unexpected job posting URL.")
+    return url
+
+
+def to_posting(item, company, query, start, place=None):
+    if not item.get("isListed", True):
+        return None
+    title = item["title"].strip()
+    if not title_matches(query.title, title):
+        return None
+    location = matching_location(item, query, place)
+    if not location:
+        return None
+    date = datetime.fromisoformat(item["publishedAt"])
+    if date.tzinfo is None:
+        raise ValueError("Missing publication time zone.")
+    if date < start:
+        return None
+    url = https_url(item["jobUrl"], "jobs.ashbyhq.com")
+    if not url.path.strip("/"):
+        raise ValueError("Unexpected job posting URL.")
+    canonical = url._replace(query="", fragment="").geturl().rstrip("/")
+    snippet = item.get("descriptionPlain")
+    return JobPosting(
+        id=canonical, title=title, location=location, company=company,
+        created=date, url=canonical, snippet=snippet[:1800] if snippet else None,
+        pay=compensation(item),
+    )
+
+
+def fetch_jobs(client, url, params, key="jobs"):
+    cache_key = (url, tuple(sorted(params.items())))
+    with _cache_lock:
+        cached = _cache.get(cache_key)
+    if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
+        return cached[1], None
+    try:
+        response = client.get(url, params=params, timeout=10, follow_redirects=False)
+        if not response.is_success:
+            return [], f"HTTP {response.status_code}"
+        body = response.json()
+        jobs = body[key] if key else body
+        if not isinstance(jobs, list):
+            return [], "Unexpected response"
+    except httpx.TimeoutException:
+        return [], "Request timed out"
+    except httpx.TransportError:
+        return [], "Connection failed"
+    except (KeyError, TypeError, ValueError):
+        return [], "Unexpected response"
+    with _cache_lock:
+        _cache[cache_key] = (time.monotonic(), jobs)
+    return jobs, None
+
+
+def clear_cache():
+    with _cache_lock:
+        _cache.clear()

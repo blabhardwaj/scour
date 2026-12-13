@@ -1,9 +1,9 @@
 from fastapi.testclient import TestClient
 from langgraph.types import Command
 
-from agent import build_graph
-from intake import Request
-from jobs import JobsError
+from scour.agent.graph import build_graph
+from scour.agent.intake import Request
+from scour.sources import JobsError
 from conftest import FakeBoards, fake_deps, posting
 
 
@@ -53,8 +53,8 @@ def test_web_intake(tmp_path, monkeypatch):
     monkeypatch.setenv("SCOUR_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("GROQ_API_KEY", "test")
     boards = FakeBoards([posting(i, title="Civil engineer", location="Austin, TX") for i in range(16)])
-    monkeypatch.setattr("app.DEPS", fake_deps(None, boards))
-    from app import app
+    monkeypatch.setattr("scour.api.main.DEPS", fake_deps(None, boards))
+    from scour.api.main import app
     credentials = {"email": "manager@example.test", "password": "test password only"}
     with TestClient(app) as client:
         assert "Who are you hiring?" in client.get("/").text

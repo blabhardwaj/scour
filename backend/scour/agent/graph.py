@@ -14,19 +14,21 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from intake import Request, clarify, rule_questions
-from jobs import (GENERIC_WORDS, Ashby, GoogleJobs, Greenhouse, JobPage, JobPosting, JobQuery, JobsError, Lever,
-                  PayRange, search_boards, serpapi_key, title_matches, tokens)
-from locations import PLACES, normalise, resolve_exact
-from market_brief import BatchResult, MarketBrief, RunFacts, build_brief, extract_batch, redact
+from scour.agent.intake import Request, clarify, rule_questions
+from scour.sources import (GENERIC_WORDS, Ashby, GoogleJobs, Greenhouse, JobPage, JobPosting, JobQuery, JobsError, Lever,
+                           PayRange, search_boards, serpapi_key, title_matches, tokens)
+from scour.places import PLACES, normalise, resolve_exact
+from scour.analysis.brief import BatchResult, MarketBrief, RunFacts, build_brief, extract_batch, redact
 
 MAX_BROADENING = 2
 MAX_CALLS_PER_ROUND = 4
 MAX_WEB_CALLS = 6
 ANALYSE_LIMIT = 48
 BATCH_SIZE = 12
-SERIALIZED_TYPES = [("intake", "Request"), ("agent", "SearchPlan"), ("agent", "SearchCall"),
-                    ("agent", "ResearchResult"), ("jobs", "JobPosting"), ("market_brief", "BatchResult")]
+SERIALIZED_TYPES = [("scour.agent.intake", "Request"), ("scour.agent.graph", "SearchPlan"),
+                    ("scour.agent.graph", "SearchCall"),
+                    ("scour.agent.graph", "ResearchResult"), ("scour.sources.base", "JobPosting"),
+                    ("scour.analysis.brief", "BatchResult")]
 
 
 class Clarity(BaseModel):

@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import jobs
-from agent import Deps
-from jobs import JobPosting
+from scour import sources as jobs
+from scour.agent.graph import Deps
+from scour.sources import JobPosting
 
 NOW = datetime(2026, 12, 13, 12, tzinfo=timezone.utc)
 

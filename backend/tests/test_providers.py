@@ -5,10 +5,11 @@ import httpx
 import pytest
 from langchain_groq import ChatGroq
 
-import jobs
-from jobs import Ashby, GoogleJobs, Greenhouse, JobQuery, JobsError, Lever, pay_from_text, posted_date, search_boards
-from locations import PLACES
-from provider_probe import probe_groq
+from scour import sources as jobs
+from scour.sources import ashby, greenhouse, lever
+from scour.sources import Ashby, GoogleJobs, Greenhouse, JobQuery, JobsError, Lever, pay_from_text, posted_date, search_boards
+from scour.places import PLACES
+from scour.probe import probe_groq
 
 
 def query():
@@ -32,7 +33,7 @@ def listing(**changes):
 
 
 def test_ashby_matches_area_and_reports_coverage(monkeypatch):
-    monkeypatch.setattr(jobs, "EMPLOYERS", {"sample": "Sample", "limited": "Limited"})
+    monkeypatch.setattr(ashby, "EMPLOYERS", {"sample": "Sample", "limited": "Limited"})
 
     def handle(request):
         assert request.url.host == "api.ashbyhq.com"
@@ -62,7 +63,7 @@ def test_ashby_matches_area_and_reports_coverage(monkeypatch):
 
 
 def test_ashby_timeout(monkeypatch):
-    monkeypatch.setattr(jobs, "EMPLOYERS", {"sample": "Sample"})
+    monkeypatch.setattr(ashby, "EMPLOYERS", {"sample": "Sample"})
 
     def handle(request):
         raise httpx.ReadTimeout("private details", request=request)
@@ -73,7 +74,7 @@ def test_ashby_timeout(monkeypatch):
 
 
 def test_all_boards_rate_limited(monkeypatch):
-    monkeypatch.setattr(jobs, "EMPLOYERS", {"sample": "Sample"})
+    monkeypatch.setattr(ashby, "EMPLOYERS", {"sample": "Sample"})
     with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(429))) as client:
         with pytest.raises(JobsError) as exc:
             search_boards(query(), [Ashby(client)])
@@ -81,8 +82,8 @@ def test_all_boards_rate_limited(monkeypatch):
 
 
 def test_combined_search_fetches_details_only_for_matching_records(monkeypatch):
-    monkeypatch.setattr(jobs, "EMPLOYERS", {"sample": "Sample"})
-    monkeypatch.setattr(jobs, "GREENHOUSE_EMPLOYERS", {"company": "Company"})
+    monkeypatch.setattr(ashby, "EMPLOYERS", {"sample": "Sample"})
+    monkeypatch.setattr(greenhouse, "GREENHOUSE_EMPLOYERS", {"company": "Company"})
     record = {
         "id": 12, "title": "Software Engineer", "location": {"name": "Austin, Texas"},
         "first_published": datetime.now(timezone.utc).isoformat(),
@@ -171,7 +172,7 @@ def lever_item(**changes):
 
 
 def test_lever_parses_pay_location_and_age(monkeypatch):
-    monkeypatch.setattr(jobs, "LEVER_EMPLOYERS", {"sample": "Sample"})
+    monkeypatch.setattr(lever, "LEVER_EMPLOYERS", {"sample": "Sample"})
     old = int((datetime.now(timezone.utc) - timedelta(days=90)).timestamp() * 1000)
 
     def handle(request):
@@ -191,7 +192,7 @@ def test_lever_parses_pay_location_and_age(monkeypatch):
 
 
 def test_board_responses_are_cached_between_calls(monkeypatch):
-    monkeypatch.setattr(jobs, "EMPLOYERS", {"sample": "Sample"})
+    monkeypatch.setattr(ashby, "EMPLOYERS", {"sample": "Sample"})
     hits = []
 
     def handle(request):

@@ -4,8 +4,8 @@ from types import SimpleNamespace
 from groq import RateLimitError
 import httpx
 
-from jobs import JobPosting, PayRange
-from market_brief import BriefText, Mentions, RunFacts, SkillBatch, build_brief, extract_batch, markdown
+from scour.sources import JobPosting, PayRange
+from scour.analysis.brief import BriefText, Mentions, RunFacts, SkillBatch, build_brief, extract_batch, markdown
 
 NOW = datetime(2026, 12, 13, tzinfo=timezone.utc)
 
