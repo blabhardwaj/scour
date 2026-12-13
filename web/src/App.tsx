@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { useMe } from "@/api/hooks";
 import { AppShell } from "@/components/AppShell";
+import { Inbox } from "@/pages/Inbox";
 import { Overview } from "@/pages/Overview";
 import { Placeholder } from "@/pages/Placeholder";
 import { RunTrace } from "@/pages/RunTrace";
@@ -25,7 +26,7 @@ export function App() {
       <Route path="/sign-in" element={<SignIn />} />
       <Route element={<Protected />}>
         <Route index element={<Overview />} />
-        <Route path="inbox" element={<Placeholder title="Inbox" />} />
+        <Route path="inbox" element={<Inbox />} />
         <Route path="runs" element={<Placeholder title="Runs" />} />
         <Route path="sources" element={<Placeholder title="Sources" />} />
         <Route path="scouts/:id" element={<Scout />} />

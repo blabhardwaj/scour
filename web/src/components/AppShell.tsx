@@ -1,6 +1,6 @@
 import { Activity, Globe, Inbox, ListFilter, Search } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router";
-import type { Me } from "@/api/hooks";
+import { useInbox, type Me } from "@/api/hooks";
 import { cn } from "@/lib/cn";
 import { Logo } from "./Logo";
 
@@ -17,6 +17,7 @@ function initials(name: string) {
 
 export function AppShell({ me, title }: { me: Me; title: string }) {
   const navigate = useNavigate();
+  const waiting = useInbox().data?.length ?? 0;
   return (
     <div className="flex h-screen overflow-hidden">
       <nav aria-label="Main" className="flex w-[68px] shrink-0 flex-col items-center gap-1 border-r border-hairline bg-white py-3">
@@ -25,8 +26,13 @@ export function AppShell({ me, title }: { me: Me; title: string }) {
           <NavLink key={to} to={to} end={end} className={({ isActive }) => cn(
             "flex w-[52px] flex-col items-center gap-0.5 rounded-[10px] py-1.5 text-[10px] font-medium text-muted no-underline hover:bg-hover hover:text-navy",
             isActive && "bg-sky-tint text-navy")}>
-            <Icon size={16} aria-hidden="true" />
-            {label}
+            <span className="relative inline-flex">
+              <Icon size={16} aria-hidden="true" />
+              {to === "/inbox" && waiting > 0 && (
+                <span className="absolute -top-1 -right-1.5 size-2 rounded-full border-2 border-white bg-sky" aria-hidden="true" />
+              )}
+            </span>
+            {label}{to === "/inbox" && waiting > 0 && <span className="sr-only">, {waiting} waiting</span>}
           </NavLink>
         ))}
         <NavLink to="/settings" className="mt-auto flex flex-col items-center gap-0.5 text-[10px] font-medium text-muted no-underline">

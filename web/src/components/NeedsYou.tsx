@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { X } from "lucide-react";
 import { useAnswer, type InboxItem } from "@/api/hooks";
 import { PlacePicker, type Place } from "@/components/PlacePicker";
 import { BUTTON } from "@/lib/ui";
@@ -10,21 +11,27 @@ function planLine(plan: Record<string, unknown> | null | undefined) {
   return `Plan: ${[titles, days, web].filter(Boolean).join(" · ")}.`;
 }
 
-export function NeedsYou({ item, onAnswered }: { item: InboxItem; onAnswered?: () => void }) {
+const TITLE_LIMIT = 4;
+
+export function NeedsYou({ item, onAnswered, detailed = false }: { item: InboxItem; onAnswered?: () => void; detailed?: boolean }) {
   const pause = item.pause;
   const questions = pause?.questions ?? {};
+  const planned = Array.isArray(pause?.plan?.titles) ? (pause.plan.titles as string[]) : [];
+  const [titles, setTitles] = useState(planned);
+  const [extra, setExtra] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>(
     Object.fromEntries(Object.keys(questions).map((key) => [key, ""])));
   const [place, setPlace] = useState<Place>({ label: "", id: null });
   const answer = useAnswer();
   if (!pause) return null;
   const isPlan = pause.kind === "plan";
-  const filled = isPlan || Object.keys(questions).every((key) => (key === "location" ? place.label : answers[key])?.trim());
+  const filled = isPlan ? titles.length > 0 : Object.keys(questions).every((key) => (key === "location" ? place.label : answers[key])?.trim());
   return (
     <form aria-label={`Needs you: ${item.scout.role}`}
           onSubmit={(event) => {
             event.preventDefault();
-            const body = isPlan ? { pause_id: pause.id }
+            const changed = titles.join("|") !== planned.join("|");
+            const body = isPlan ? { pause_id: pause.id, ...(changed && titles.length ? { titles } : {}) }
               : { pause_id: pause.id, answers: { ...answers, ...(questions.location ? { location: place.label } : {}) },
                   place_id: place.id };
             answer.mutate({ runId: item.run.id, body }, { onSuccess: onAnswered });
@@ -34,9 +41,34 @@ export function NeedsYou({ item, onAnswered }: { item: InboxItem; onAnswered?: (
       <span className="min-w-[240px] flex-1">
         <strong>{item.scout.role} · {item.scout.location_label}</strong>{" "}
         <span className="text-muted">
-          {isPlan ? planLine(pause.plan) : Object.values(questions).join(" ")}
+          {isPlan ? (detailed ? planLine({ ...pause.plan, titles: [] }) : planLine(pause.plan)) : Object.values(questions).join(" ")}
         </span>
       </span>
+      {isPlan && detailed && (
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <span className="text-xs text-muted">Titles to search ({titles.length} of {TITLE_LIMIT}):</span>
+          {titles.map((title) => (
+            <span key={title} className="inline-flex h-7 items-center gap-1 rounded-full border border-line bg-white pl-3 pr-1">
+              {title}
+              <button type="button" aria-label={`Remove ${title}`} disabled={titles.length === 1}
+                      onClick={() => setTitles(titles.filter((item) => item !== title))}
+                      className="grid size-5 place-items-center rounded-full hover:bg-hover disabled:opacity-40"><X size={12} /></button>
+            </span>
+          ))}
+          {titles.length < TITLE_LIMIT && (
+            <input aria-label="Add a title" placeholder="Add a title, then Enter" value={extra} maxLength={60}
+                   onChange={(event) => setExtra(event.target.value)}
+                   onKeyDown={(event) => {
+                     if (event.key !== "Enter") return;
+                     event.preventDefault();
+                     const title = extra.trim();
+                     if (title && !titles.some((item) => item.toLowerCase() === title.toLowerCase())) setTitles([...titles, title]);
+                     setExtra("");
+                   }}
+                   className="h-7 w-52 rounded-full border border-line bg-white px-3 outline-none focus:border-sky-text" />
+          )}
+        </div>
+      )}
       {Object.entries(questions).map(([key, question]) => key === "location"
         ? <PlacePicker key={key} label={question} value={place} onChange={setPlace} className="w-full sm:w-56" />
         : <input key={key} aria-label={question} placeholder="Your answer" value={answers[key] ?? ""} maxLength={120}
