@@ -12,6 +12,8 @@ const runSearch = document.querySelector("#run-search");
 const researchStatus = document.querySelector("#research-status");
 const findings = document.querySelector("#findings");
 const briefPanel = document.querySelector("#brief");
+const planTitles = document.querySelector("#plan-titles");
+let approvedTitles = "";
 const steps = [...document.querySelectorAll(".steps li")];
 const examples = [...document.querySelectorAll(".example")];
 let pending = null;
@@ -163,7 +165,7 @@ function showRequest(request = {}, message = "", id = null) {
   heading.textContent = "Who are you hiring?";
   description.textContent = "Enter the role and location you want to research.";
   fields.innerHTML = initialFields;
-  for (const input of fields.querySelectorAll("input")) input.value = request[input.name] ?? "";
+  for (const input of fields.querySelectorAll("input, select")) input.value = request[input.name] ?? "";
   attachLocation(fields.querySelector('[name="location"]'), request.place_id || request.placeId);
   form.hidden = false;
   result.hidden = true;
@@ -202,10 +204,17 @@ function render(data) {
   } else {
     pending = null;
     step(2);
-    heading.textContent = "Search scope";
-    description.textContent = "Review the role and market before searching public employer boards.";
+    heading.textContent = "Search plan";
+    description.textContent = "Check the titles the agent may search, then run it. It chooses which sources to call.";
     document.querySelector("#result-role").textContent = data.request.role;
     document.querySelector("#result-location").textContent = data.request.location;
+    const plan = data.plan || { titles: [data.request.role], window_days: 30, web_search: false, rationale: "" };
+    approvedTitles = plan.titles.join(", ");
+    planTitles.value = approvedTitles;
+    document.querySelector("#plan-note").textContent = "Starts with the last " + plan.window_days +
+      " days and broadens at most twice if it finds fewer than " + plan.minimum + " ads. Sources: company career boards" +
+      (plan.web_search ? " and Google Jobs (LinkedIn, Indeed, Naukri and others)." : " only.") +
+      (plan.rationale ? " Planner: " + plan.rationale : "");
     edit.onclick = () => showRequest(data.request, "", data.id);
     form.hidden = true;
     result.hidden = false;
@@ -223,13 +232,24 @@ function displayResearch(data) {
   findings.hidden = false;
   document.querySelector("#findings-summary").textContent =
     data.matched + " matching listings from the past " + data.window_days +
-    " days across " + data.checked.length + " employer boards.";
+    " days across " + data.checked.length + " sources.";
   document.querySelector("#coverage").textContent =
-    data.with_pay + " of " + data.evidence.length + " displayed listings have a structured pay range. " +
-    "Counts reflect the boards checked. " +
-    (data.initial_matches !== null ? "The window expanded after " + data.initial_matches + " matches in 30 days. " : "") +
+    data.with_pay + " of " + data.evidence.length + " listings state pay. " +
+    "Counts reflect the sources checked. " +
     (Object.keys(data.board_errors).length ? "Some boards could not be reached. " : "") +
     (data.detail_errors ? data.detail_errors + " pay detail requests failed." : "");
+  const searchSteps = document.querySelector("#search-steps");
+  searchSteps.replaceChildren();
+  const tools = { search_company_boards: "Company boards", search_web_jobs: "Google Jobs" };
+  for (const call of data.calls || []) {
+    const item = document.createElement("li");
+    const scope = call.tool === "search_web_jobs" ? "page " + call.page : call.window_days + " days";
+    item.textContent = "Round " + (call.round + 1) + " · " + (tools[call.tool] || call.tool) + " · " + call.title +
+      " · " + scope + " · " + (call.error ? call.error : call.new + " new of " + call.returned) +
+      " · chosen by " + (call.chosen_by === "model" ? "the model" : "fallback rules");
+    if (call.error) item.dataset.rejected = "";
+    searchSteps.append(item);
+  }
   document.querySelector("#boards").textContent = [
     ...data.checked, ...Object.entries(data.board_errors).map(([board, error]) => board + " (" + error + ")")
   ].join(" · ");
@@ -245,7 +265,9 @@ function displayResearch(data) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.textContent = (index + 1) + ". " + posting.title;
-    info.textContent = [posting.employer, posting.location, posting.source, date].join(" · ");
+    const source = posting.source + (posting.via ? " via " + posting.via : "");
+    info.textContent = [posting.employer, posting.location, source, posting.date_estimated ? "about " + date : date]
+      .join(" · ");
     item.append(link, info);
     evidenceList.append(item);
   }
@@ -306,8 +328,8 @@ function displayBrief(brief) {
     : "No skills could be verified from " + brief.skill_postings + " posting excerpts.";
   findingList("#brief-skills", brief.skills, brief.skill_postings);
   document.querySelector("#brief-recommendations").textContent = brief.recommended_title
-    ? "Suggested title: " + brief.recommended_title + ". " +
-      (brief.recommended_skills.length ? "Skills to highlight: " + brief.recommended_skills.join(", ") + "." : "Skill evidence is limited.")
+    ? "Suggested title: " + brief.recommended_title + ". Salary band: " + brief.recommended_pay.replace(/\.$/, "") + ". " +
+      (brief.recommended_skills.length ? "Lead with: " + brief.recommended_skills.join(", ") + "." : "Skill evidence is limited.")
     : "Insufficient evidence for a recommendation.";
   const notes = document.querySelector("#brief-notes");
   notes.replaceChildren();
@@ -316,7 +338,8 @@ function displayBrief(brief) {
       const question = brief.clarification_questions?.[i]?.[key] || key;
       return "Clarification · " + question + " — " + value;
     }));
-  for (const text of [...brief.notes, ...clarifications]) {
+  const author = "Summary written by the " + (brief.written_by === "model" ? "model from the computed figures." : "fallback template.");
+  for (const text of [...brief.notes, author, ...clarifications]) {
     const item = document.createElement("li");
     item.textContent = text;
     notes.append(item);
@@ -336,10 +359,13 @@ runSearch.addEventListener("click", async () => {
   const id = reviewed;
   if (!id || runSearch.disabled) return;
   runSearch.disabled = true;
-  researchStatus.textContent = "Checking employer boards and preparing the market brief…";
+  researchStatus.textContent = "The agent is searching job sources and writing the brief. This can take a minute…";
+  const titles = planTitles.value.split(",").map(title => title.trim()).filter(Boolean);
+  const changed = titles.join(", ") !== approvedTitles;
   try {
-    const data = await api("/api/intakes/" + id + "/research", "POST");
+    const data = await api("/api/intakes/" + id + "/research", "POST", changed ? { titles } : undefined);
     if (reviewed !== id) return;
+    if (changed) approvedTitles = titles.join(", ");
     displayResearch(data);
     researchStatus.textContent = "Search saved.";
   } catch (problem) {
@@ -366,6 +392,7 @@ form.addEventListener("submit", async (event) => {
   if (submit.disabled) return;
   const values = Object.fromEntries(new FormData(form));
   for (const key of Object.keys(values)) values[key] = values[key].trim();
+  for (const key of ["seniority", "work_mode", "currency"]) if (!values[key]) delete values[key];
   if (Object.values(values).some(value => !value)) {
     showError("Complete each field to continue.");
     return;

@@ -185,18 +185,22 @@ def compensation(postings, country, partial):
                    evidence=[i for i, _ in observations])
 
 
+def plural(count, word):
+    return f"{count} {word}" + ("" if count == 1 else "s")
+
+
 def outlook(count, employers, recent, facts):
     share = recent / count if count else 0
     if count >= 25 and employers >= 10 and share >= .5:
-        return "Hard to fill", (f"{employers} employers posted {count} matching ads, and {round(100 * share)}% "
+        return "Hard to fill", (f"{plural(employers, 'employer')} posted {count} matching ads, and {round(100 * share)}% "
                                 "appeared in the last seven days.")
     if count == 0:
         return "Favourable", ("No matching ads were found in the searched sources, so there is no sign of employers "
                               "competing; this is a guess from absent evidence.")
     if count < 10 or employers <= 3:
-        return "Favourable", (f"Only {count} matching ads from {employers} employers were found, so few employers "
+        return "Favourable", (f"Only {plural(count, 'matching ad')} from {plural(employers, 'employer')} found, so few employers "
                               "appear to be competing for this profile.")
-    return "Competitive", (f"{employers} employers posted {count} matching ads in {facts.window_days} days, "
+    return "Competitive", (f"{plural(employers, 'employer')} posted {count} matching ads in {facts.window_days} days, "
                            "so pay and ad quality will matter.")
 
 
@@ -303,7 +307,7 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
     rate = round(100 * pay_count / count) if count else 0
     skill_text = ", ".join(f"{item.label} ({item.count} of {skill_postings})" for item in skills[:3])
     template_summary = (
-        f"We found {count} matching {facts.role} ads from {len(employers)} employers in {facts.location} over "
+        f"We found {count} matching {facts.role} ads from {plural(len(employers), 'employer')} in {facts.location} over "
         f"{facts.window_days} days, {len(recent)} of them in the last week. "
         + (f"Pay disclosed in {pay_count} ads gives a band of {describe_band(band)}. " if band else
            f"Only {pay_count} of {count} ads ({rate}%) disclosed pay, too few for a band. ")

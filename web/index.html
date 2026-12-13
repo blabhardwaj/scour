@@ -54,7 +54,7 @@
     <section id="editor" hidden>
       <button id="back" type="button">Back to searches</button>
     <nav class="steps" aria-label="Research steps">
-      <ol><li aria-current="step">Request</li><li>Clarify <small>if needed</small></li><li>Search scope</li></ol>
+      <ol><li aria-current="step">Request</li><li>Clarify <small>if needed</small></li><li>Search plan</li></ol>
     </nav>
     <div class="layout">
       <section class="panel workbench" aria-labelledby="heading">
@@ -64,6 +64,13 @@
           <div id="fields">
             <label>Job title <input name="role" placeholder="Data analyst" required maxlength="120"></label>
             <label>City or region <input name="location" placeholder="Start typing a city or region" required maxlength="120"></label>
+            <details class="preferences"><summary>Preferences <small>optional</small></summary>
+              <div class="preference-fields">
+                <label>Seniority <select name="seniority"><option value="">Any</option><option value="entry">Entry</option><option value="mid">Mid</option><option value="senior">Senior</option><option value="lead">Lead</option></select></label>
+                <label>Work mode <select name="work_mode"><option value="">Any</option><option value="onsite">On-site</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option></select></label>
+                <label>Currency <select name="currency"><option value="">Market currency</option><option value="INR">INR</option><option value="USD">USD</option></select></label>
+              </div>
+            </details>
           </div>
           <p id="error" role="alert" hidden></p>
           <div class="actions">
@@ -72,8 +79,10 @@
           </div>
         </form>
         <div id="result" hidden>
-          <p class="ready">Request ready</p>
+          <p class="ready">Plan ready for approval</p>
           <dl class="scope"><div><dt>Job title</dt><dd id="result-role"></dd></div><div><dt>Location</dt><dd id="result-location"></dd></div></dl>
+          <label class="plan-titles">Titles the agent may search <input id="plan-titles" maxlength="260"><small>Separate titles with commas. Each must share a word with the job title.</small></label>
+          <p id="plan-note"></p>
           <div class="actions"><button class="primary" id="run-search" type="button">Run search</button><button id="edit" type="button">Edit request</button></div>
           <p id="research-status" role="status"></p>
           <section id="brief" class="findings" hidden aria-labelledby="brief-title">
@@ -99,7 +108,8 @@
             <h2 id="findings-title">Search evidence</h2>
             <p id="findings-summary"></p>
             <p id="coverage"></p>
-            <details><summary>Boards checked</summary><p id="boards"></p></details>
+            <details><summary>Search steps</summary><ol id="search-steps" class="search-steps"></ol></details>
+            <details><summary>Sources checked</summary><p id="boards"></p></details>
             <ul id="evidence-list" class="search-list"></ul>
           </section>
         </div>
