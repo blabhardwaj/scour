@@ -280,6 +280,16 @@ def groq_failure(error):
     return JobsError("Groq could not process the search request. Run the search again.", status_code=502)
 
 
+class RunCancelled(Exception):
+    pass
+
+
+def stop_if_cancelled(config):
+    cancel = (config or {}).get("configurable", {}).get("cancel")
+    if cancel is not None and cancel.is_set():
+        raise RunCancelled()
+
+
 def require_model_key():
     if not os.getenv("GROQ_API_KEY", "").strip() and not fake_mode():
         raise JobsError("Set GROQ_API_KEY in the local environment before running a search.")
@@ -383,8 +393,11 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         return {"plan": drafted}
 
     def review(state: Scout, config: RunnableConfig):
-        current = state["plan"]
-        decision = interrupt({"kind": "plan", "plan": current.model_dump()})
+        current, settings = state["plan"], config.get("configurable", {})
+        if settings.get("require_plan_approval", True):
+            decision = interrupt({"kind": "plan", "plan": current.model_dump()})
+        else:
+            decision = {"approved": True, "titles": settings.get("titles"), "by": "rule"}
         edited = decision.get("titles") if isinstance(decision, dict) else None
         if edited:
             titles = unique_titles(edited, state["request"].role, 4)
@@ -397,6 +410,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         return {**RESET, "plan": current, "approved_plan": current}
 
     def agent(state: Scout, config: RunnableConfig):
+        stop_if_cancelled(config)
         current, round_ = state["plan"], state.get("round", 0)
         calls = state.get("calls", [])
         tools = [search_company_boards] + ([search_web_jobs] if current.web_search else [])
@@ -552,6 +566,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
             name, args = call["name"], call["args"]
             log = SearchCall(round=round_, tool=name, title=args["title"], page=args.get("page", 1),
                              window_days=args.get("max_age_days", current.window_days), chosen_by=call["chosen_by"])
+            stop_if_cancelled(config)
             scope = {"deps": deps, "place": place, "window": current.window_days, "tokens": tokens_}
             label = describe(name, log.title, log.window_days, log.page)
             web = int(name == "search_web_jobs")
@@ -617,6 +632,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         return decision
 
     def broaden(state: Scout, config: RunnableConfig):
+        stop_if_cancelled(config)
         current, request = state["plan"], state["request"]
         found = len(relevant(state, deps.now()))
         meter = Meter()
@@ -656,6 +672,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                 "broadened": [*state.get("broadened", []), f"Broadening round {state.get('round', 0) + 1}. {note}"]}
 
     def select(state: Scout, config: RunnableConfig):
+        stop_if_cancelled(config)
         postings = relevant(state, deps.now())
         analysed = [i for i, posting in enumerate(postings, 1) if posting.snippet][:ANALYSE_LIMIT]
         deps.outage.clear()
@@ -684,6 +701,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         return sends or "write_brief"
 
     def skills(task: BatchTask, config: RunnableConfig):
+        stop_if_cancelled(config)
         model = None if deps.outage.is_set() else deps.model()
         meter = Meter()
         batch = extract_batch(task["excerpts"], model, deps.outage.set, meter)
@@ -696,6 +714,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         return {"batches": {task["batch_id"]: batch}}
 
     def write_brief(state: Scout, config: RunnableConfig):
+        stop_if_cancelled(config)
         request, current = state["request"], state["plan"]
         place = PLACES[request.place_id]
         postings = [state["postings"][key] for key in state["selected"]]

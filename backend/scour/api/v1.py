@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from scour.agent.intake import Request
 from scour.api.auth import session_user
-from scour.db.models import Brief, Posting, Run, Scout, Step
+from scour.db.models import Brief, Posting, Run, Scout, Step, User
 from scour.runs.service import now
 
 router = APIRouter(prefix="/api/v1")
@@ -85,7 +85,8 @@ def get_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
         brief = session.get(Brief, run_id)
         applied = session.scalar(select(Step).where(Step.run_id == run_id, Step.kind == "filter.applied")
                                  .order_by(Step.seq.desc()).limit(1))
-        return {**run_out(run), "brief": brief.brief if brief else None,
+        pause = request.app.state.runs.pause(run) if run.status == "needs_input" else None
+        return {**run_out(run), "brief": brief.brief if brief else None, "pause": pause,
                 "funnel": (applied.output or {}).get("funnel") if applied else None}
 
 
@@ -197,3 +198,70 @@ async def run_events(run_id: str, request: HTTPRequest, after: int = 0,
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+class MeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    require_plan_approval: bool
+
+
+class AnswersIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pause_id: str = Field(max_length=100)
+    answers: dict[str, str] = Field(default_factory=dict)
+    place_id: str | None = Field(default=None, max_length=12)
+    titles: list[str] | None = Field(default=None, max_length=6)
+
+
+def me_out(user):
+    return {"id": user.id, "name": user.name, "email": user.email,
+            "require_plan_approval": user.require_plan_approval}
+
+
+@router.get("/me")
+def get_me(request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        return me_out(session.get(User, user["id"]))
+
+
+@router.patch("/me")
+def patch_me(payload: MeIn, request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions.begin() as session:
+        account = session.get(User, user["id"])
+        account.require_plan_approval = payload.require_plan_approval
+        return me_out(account)
+
+
+@router.post("/runs/{run_id}/answers", status_code=202)
+def answer_run(run_id: str, payload: AnswersIn, request: HTTPRequest, user=Depends(session_user)):
+    runs = request.app.state.runs
+    with request.app.state.sessions.begin() as session:
+        run = owned_run(session, run_id, user)
+        pause = runs.pause(run) if run.status == "needs_input" else None
+        if pause is None or pause["id"] != payload.pause_id:
+            raise HTTPException(409, "This run is not waiting for that answer.")
+        if pause["kind"] == "plan":
+            value = {"approved": True, "titles": payload.titles, "by": "user"}
+        else:
+            answers = {key: " ".join(payload.answers.get(key, "").split())[:120] for key in pause["questions"]}
+            if not all(answers.values()):
+                raise HTTPException(422, "Answer every question.")
+            value = {**answers, "place_id": payload.place_id}
+            scout = session.get(Scout, run.scout_id)
+            if "role" in answers:
+                scout.role = answers["role"]
+            if "location" in answers:
+                scout.location_label, scout.place_id = answers["location"], payload.place_id
+            scout.updated = now()
+    runs.answer(run_id, value)
+    return {"id": run_id, "status": "queued"}
+
+
+@router.post("/runs/{run_id}/cancel", status_code=202)
+def cancel_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        run = owned_run(session, run_id, user)
+        if run.status not in ("queued", "running", "needs_input"):
+            raise HTTPException(409, "This run has already ended.")
+    request.app.state.runs.cancel(run_id)
+    return {"id": run_id, "status": "cancelling"}

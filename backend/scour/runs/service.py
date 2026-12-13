@@ -1,20 +1,22 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import logging
+from threading import Event, Lock
 from uuid import uuid4
 
+from groq import APIConnectionError, APIStatusError
+from langgraph.types import Command
 from sqlalchemy import func, select
 
-from scour.agent.graph import require_model_key, run_search
+from scour.agent.graph import RunCancelled, groq_failure, require_model_key
 from scour.agent.intake import Request
 from scour.analysis.brief import markdown
-from scour.db.models import Brief, Run, Scout
+from scour.db.models import Brief, Run, Scout, User
 from scour.report import report_error
 from scour.sources import JobsError
 from scour.trace.recorder import TraceRecorder
 
 log = logging.getLogger("scour.runs")
-REQUEST_FIELDS = ("role", "location_label", "place_id", "seniority", "work_mode", "currency")
 
 
 def now():
@@ -26,8 +28,8 @@ def snapshot(scout):
             "seniority": scout.seniority, "work_mode": scout.work_mode, "currency": scout.currency}
 
 
-def config_for(run_id, recorder=None):
-    return {"configurable": {"thread_id": run_id, **({"recorder": recorder} if recorder else {})}}
+def config_for(run_id, recorder=None, **settings):
+    return {"configurable": {"thread_id": run_id, **({"recorder": recorder} if recorder else {}), **settings}}
 
 
 class RunService:
@@ -36,15 +38,18 @@ class RunService:
         self.broker = broker
         self.graph = graph
         self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scour-run")
+        self.lock = Lock()
+        self.cancels = {}
 
     def create(self, scout_id, trigger="user", titles=None):
         with self.sessions.begin() as session:
             scout = session.get(Scout, scout_id)
+            approval = session.get(User, scout.owner).require_plan_approval
             number = (session.scalar(select(func.max(Run.number)).where(Run.scout_id == scout_id)) or 0) + 1
             run_id = str(uuid4())
             run = Run(id=run_id, scout_id=scout_id, number=number, status="queued", trigger=trigger,
-                      request_snapshot={**snapshot(scout), "titles": titles}, plan=None, graph_thread_id=run_id,
-                      created=now())
+                      request_snapshot={**snapshot(scout), "titles": titles, "require_plan_approval": approval},
+                      plan=None, graph_thread_id=run_id, created=now())
             session.add(run)
         self.pool.submit(self.execute, run_id)
         return run
@@ -67,36 +72,62 @@ class RunService:
         if self.broker:
             self.broker.publish(run_id, {"type": "step", "step": record})
 
+    def recorder(self, run_id):
+        return TraceRecorder(self.sessions, run_id, self.publish_step)
+
+    def config(self, run):
+        with self.lock:
+            cancel = self.cancels.setdefault(run.id, Event())
+        settings = run.request_snapshot
+        return config_for(run.graph_thread_id, self.recorder(run.id), cancel=cancel, titles=settings.get("titles"),
+                          require_plan_approval=bool(settings.get("require_plan_approval")))
+
     def execute(self, run_id):
+        self.guarded(run_id, None)
+
+    def guarded(self, run_id, resume):
+        with self.sessions() as session:
+            if session.get(Run, run_id).status in ("cancelled", "done", "failed"):
+                return
         try:
-            run = self.update(run_id, status="running", started=now())
+            run = self.update(run_id, status="running", **({} if resume is not None else {"started": now()}))
             require_model_key()
-            values = {key: value for key, value in run.request_snapshot.items() if key != "titles"}
-            config = config_for(run.graph_thread_id, self.recorder(run_id))
-            self.graph.invoke({"request": Request.model_validate(values)}, {**config, "max_concurrency": 3})
-            self.advance(run_id, config, run.request_snapshot.get("titles"))
+            config = self.config(run)
+            if resume is None:
+                values = {key: run.request_snapshot.get(key) for key in Request.model_fields}
+                start = {"request": Request.model_validate(values)}
+            else:
+                start = Command(resume=resume)
+            try:
+                self.graph.invoke(start, {**config, "max_concurrency": 3})
+            except (APIConnectionError, APIStatusError) as error:
+                raise groq_failure(error) from None
+            self.advance(run_id, config)
+        except RunCancelled:
+            self.finish_cancelled(run_id)
         except JobsError as error:
             self.fail(run_id, str(error.status_code), str(error))
         except Exception as error:
             log.exception("Run %s failed", run_id)
             report_error(f"scour run {run_id} stopped with an internal error: {error!r}", error, "scour run worker")
             self.fail(run_id, "internal", "The run stopped because of an internal error.")
-
-    def recorder(self, run_id):
-        return TraceRecorder(self.sessions, run_id, self.publish_step)
+        finally:
+            with self.lock:
+                self.cancels.pop(run_id, None)
 
     def fail(self, run_id, code, message):
         self.recorder(run_id).step("run.finished", f"Run failed: {message}", status="error", reason=message,
                                    output={"status": "failed", "error_code": code})
         self.update(run_id, status="failed", finished=now(), error_code=code, error_message=message)
 
-    def advance(self, run_id, config, titles=None):
+    def finish_cancelled(self, run_id):
+        self.recorder(run_id).step("run.finished", "Run cancelled", actor="user", status="error",
+                                   output={"status": "cancelled"})
+        self.update(run_id, status="cancelled", finished=now())
+
+    def advance(self, run_id, config):
         state = self.graph.get_state(config)
-        kinds = [pause.value.get("kind") if isinstance(pause.value, dict) else None for pause in state.interrupts]
-        if "plan" in kinds:
-            run_search(self.graph, config, titles, approved_by="rule")
-            state = self.graph.get_state(config)
-        elif state.interrupts:
+        if state.interrupts:
             self.update(run_id, status="needs_input")
             return
         if state.values.get("status") == "edit":
@@ -115,21 +146,45 @@ class RunService:
                                 markdown=markdown(result.brief, result.evidence) if result.brief else ""))
         self.announce(finished)
 
+    def pause(self, run):
+        state = self.graph.get_state(config_for(run.graph_thread_id))
+        if not state.interrupts:
+            return None
+        found = state.interrupts[0]
+        if isinstance(found.value, dict) and found.value.get("kind") == "plan":
+            return {"id": found.id, "kind": "plan", "plan": found.value["plan"]}
+        return {"id": found.id, "kind": "clarify", "questions": found.value}
+
+    def answer(self, run_id, value):
+        self.update(run_id, status="queued")
+        self.pool.submit(self.guarded, run_id, value)
+
+    def cancel(self, run_id):
+        with self.sessions() as session:
+            status = session.get(Run, run_id).status
+        if status in ("queued", "needs_input"):
+            self.finish_cancelled(run_id)
+            return
+        with self.lock:
+            event = self.cancels.get(run_id)
+        if event:
+            event.set()
+
     def recover(self):
         with self.sessions.begin() as session:
             runs = session.scalars(select(Run).where(Run.status.in_(("queued", "running")))).all()
-            queued = [run.id for run in runs if run.status == "queued"]
+            fresh = []
             for run in runs:
-                if run.status != "running":
-                    continue
                 if self.graph.get_state(config_for(run.graph_thread_id)).interrupts:
                     run.status = "needs_input"
+                elif run.status == "queued":
+                    fresh.append(run.id)
                 else:
                     run.status, run.finished = "failed", now()
                     run.error_code, run.error_message = "server_restarted", "The server restarted during this run."
-        for run_id in queued:
+        for run_id in fresh:
             self.pool.submit(self.execute, run_id)
-        return queued
+        return fresh
 
     def shutdown(self):
         self.pool.shutdown(wait=False, cancel_futures=True)

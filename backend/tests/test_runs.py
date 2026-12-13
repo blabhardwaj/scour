@@ -235,3 +235,70 @@ def test_events_arrive_live_while_the_run_is_working(tmp_path, monkeypatch):
         assert json.loads(events[-1]["data"])["status"] == "done"
         stored = client.get(f"/api/v1/runs/{run['id']}/steps").json()
         assert [step["seq"] for step in stored] == seqs
+
+
+def register(client, email="a@example.test"):
+    client.post("/api/register", json={"name": "A", "email": email, "password": "offline password"})
+
+
+def test_plan_approval_is_optional_and_answers_resume_the_run(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        register(client)
+        assert client.get("/api/v1/me").json()["require_plan_approval"] is False
+        assert client.patch("/api/v1/me", json={"require_plan_approval": True}).json()["require_plan_approval"]
+        run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
+        waiting = wait_for(client, run["id"])
+        assert waiting["status"] == "needs_input" and waiting["pause"]["kind"] == "plan"
+        url = f"/api/v1/runs/{run['id']}/answers"
+        assert client.post(url, json={"pause_id": "wrong"}).status_code == 409
+        accepted = client.post(url, json={"pause_id": waiting["pause"]["id"], "titles": ["Data analyst", "BI analyst"]})
+        assert accepted.status_code == 202
+        done = wait_for(client, run["id"], ("done", "failed"))
+        assert done["status"] == "done" and done["plan"]["titles"] == ["Data analyst", "BI analyst"]
+        steps = client.get(f"/api/v1/runs/{run['id']}/steps").json()
+        approved = next(step for step in steps if step["kind"] == "plan.approved")
+        assert approved["actor"] == "user"
+
+
+def test_clarification_answers_resume_the_run_and_update_the_scout(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        register(client)
+        created = client.post("/api/v1/scouts", json={"role": "Engineer", "location_label": "Bengaluru"}).json()
+        run = created["run"]
+        waiting = wait_for(client, run["id"])
+        assert waiting["pause"]["kind"] == "clarify" and "role" in waiting["pause"]["questions"]
+        url = f"/api/v1/runs/{run['id']}/answers"
+        assert client.post(url, json={"pause_id": waiting["pause"]["id"], "answers": {}}).status_code == 422
+        answered = client.post(url, json={"pause_id": waiting["pause"]["id"], "answers": {"role": "Software engineer"}})
+        assert answered.status_code == 202
+        done = wait_for(client, run["id"], ("done", "failed"))
+        assert done["status"] == "done" and done["brief"]["brief"]["role"] == "Software engineer"
+        later = client.post(f"/api/v1/scouts/{created['scout']['id']}/runs").json()
+        assert wait_for(client, later["id"], ("done", "failed"))["status"] == "done"
+        kinds = [step["kind"] for step in client.get(f"/api/v1/runs/{later['id']}/steps").json()]
+        assert "clarify.asked" not in kinds
+
+
+def test_runs_can_be_cancelled_while_waiting_or_working(tmp_path, monkeypatch):
+    from scour.fake import FakeBoardSource
+    original = FakeBoardSource.collect
+
+    def slow(self, query, place=None):
+        time.sleep(0.5)
+        return original(self, query, place)
+
+    monkeypatch.setattr(FakeBoardSource, "collect", slow)
+    with offline_client(tmp_path, monkeypatch) as client:
+        register(client)
+        paused = client.post("/api/v1/scouts", json={"role": "Engineer", "location_label": "Austin"}).json()["run"]
+        wait_for(client, paused["id"])
+        assert client.post(f"/api/v1/runs/{paused['id']}/cancel").status_code == 202
+        assert client.get(f"/api/v1/runs/{paused['id']}").json()["status"] == "cancelled"
+        assert client.post(f"/api/v1/runs/{paused['id']}/cancel").status_code == 409
+        busy = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
+        wait_for(client, busy["id"], ("running",))
+        client.post(f"/api/v1/runs/{busy['id']}/cancel")
+        ended = wait_for(client, busy["id"], ("cancelled", "done", "failed"))
+        assert ended["status"] == "cancelled" and ended["brief"] is None
+        last = client.get(f"/api/v1/runs/{busy['id']}/steps").json()[-1]
+        assert last["kind"] == "run.finished" and last["title"] == "Run cancelled"
