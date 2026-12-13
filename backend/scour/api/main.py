@@ -13,13 +13,13 @@ from fastapi import Depends, FastAPI, HTTPException, Request as HTTPRequest, Res
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.sqlite import SqliteSaver
-from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from scour import REPO as ROOT, fake_mode
-from scour.agent.graph import SERIALIZED_TYPES, Deps, ResearchResult, build_graph, run_search
+from scour.agent.graph import Deps, ResearchResult, build_graph, run_search
 from scour.agent.intake import Request
+from scour.agent.serde import serializer
 from scour.sources import JobsError
 from scour.places import suggest
 from scour.analysis.brief import markdown
@@ -39,9 +39,8 @@ async def lifespan(app):
     app.state.database = folder / "workspace.sqlite3"
     initialise(app.state.database)
     app.state.running_searches = set()
-    serializer = JsonPlusSerializer(allowed_msgpack_modules=SERIALIZED_TYPES)
     with closing(sqlite3.connect(folder / "checkpoints.sqlite3", check_same_thread=False)) as connection:
-        saver = SqliteSaver(connection, serde=serializer)
+        saver = SqliteSaver(connection, serde=serializer())
         app.state.graph = build_graph(saver, DEPS)
         yield
 
@@ -78,8 +77,8 @@ def session_user(request: HTTPRequest):
     token = request.cookies.get(COOKIE, "")
     with database(request.app.state.database) as connection:
         row = connection.execute("""
-            SELECT accounts.id, accounts.name, accounts.email FROM sessions
-            JOIN accounts ON accounts.id=sessions.owner
+            SELECT users.id, users.name, users.email FROM sessions
+            JOIN users ON users.id=sessions.owner
             WHERE digest=? AND expires>?
         """, (token_digest(token), time.time())).fetchone()
     if row is None:
@@ -110,7 +109,7 @@ def register(payload: Registration, request: HTTPRequest, response: Response):
     digest = password_digest(payload.password, salt)
     try:
         with database(request.app.state.database) as connection:
-            connection.execute("INSERT INTO accounts VALUES (?, ?, ?, ?, ?)",
+            connection.execute("INSERT INTO users (id, name, email, salt, password_hash) VALUES (?, ?, ?, ?, ?)",
                                (account["id"], name, email, salt, digest))
             return sign_in(request, response, account, connection)
     except sqlite3.IntegrityError:
@@ -120,7 +119,7 @@ def register(payload: Registration, request: HTTPRequest, response: Response):
 @app.post("/api/login")
 def login(payload: Login, request: HTTPRequest, response: Response):
     with database(request.app.state.database) as connection:
-        account = connection.execute("SELECT * FROM accounts WHERE email=?",
+        account = connection.execute("SELECT * FROM users WHERE email=?",
                                      (payload.email.strip().casefold(),)).fetchone()
         if not matches(payload.password, account):
             raise HTTPException(401, "Email or password is incorrect.")

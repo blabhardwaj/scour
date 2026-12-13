@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from scour.db.session import upgrade
+
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -23,26 +25,7 @@ def database(path: Path):
 
 
 def initialise(path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with database(path) as connection:
-        connection.executescript("""
-            CREATE TABLE IF NOT EXISTS accounts (
-                id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
-                salt BLOB NOT NULL, password_hash BLOB NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS sessions (
-                digest TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id),
-                expires REAL NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS searches (
-                id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id),
-                updated TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0
-            );
-            CREATE TABLE IF NOT EXISTS research_results (
-                search_id TEXT PRIMARY KEY REFERENCES searches(id), result TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS searches_owner ON searches(owner, updated DESC);
-        """)
+    upgrade(path)
 
 
 def password_digest(password, salt):
