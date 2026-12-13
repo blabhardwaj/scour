@@ -1,28 +1,30 @@
 import { useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
-import { useAnswer, useCreateScout, useHealth, useInbox, useScouts, type InboxItem, type ScoutItem } from "@/api/hooks";
+import { Link, useLocation, useNavigate } from "react-router";
+import { useCreateScout, useHealth, useInbox, useScouts, type ScoutItem } from "@/api/hooks";
 import { ConfidenceSignal } from "@/components/ConfidenceSignal";
+import { NeedsYou } from "@/components/NeedsYou";
 import { PlacePicker, type Place } from "@/components/PlacePicker";
 import { RibbonKey, RIBBON_LEGEND, RunRibbon } from "@/components/RunRibbon";
 import { Sparkline } from "@/components/Sparkline";
 import { StatusDot } from "@/components/StatusDot";
 import { cn } from "@/lib/cn";
 import { duration, payBand, relativeTime } from "@/lib/format";
+import { BUTTON } from "@/lib/ui";
 
 const ACTIVE = new Set(["queued", "running"]);
-const BUTTON = "inline-flex h-9 shrink-0 items-center rounded-lg bg-navy px-4 font-medium text-white hover:bg-navy-deep disabled:opacity-60";
 
 function NewScout({ initialRole }: { initialRole: string }) {
   const [role, setRole] = useState(initialRole);
   const [place, setPlace] = useState<Place>({ label: "", id: null });
   const create = useCreateScout();
+  const navigate = useNavigate();
   const roleInput = useRef<HTMLInputElement>(null);
   return (
     <form id="new-scout" aria-label="Scout a new role"
           onSubmit={(event) => {
             event.preventDefault();
             create.mutate({ role: role.trim(), location_label: place.label.trim(), place_id: place.id, run: true },
-              { onSuccess: () => { setRole(""); setPlace({ label: "", id: null }); roleInput.current?.focus(); } });
+              { onSuccess: (created) => navigate(`/scouts/${created.scout.id}`) });
           }}
           className="flex flex-col gap-2 rounded-xl border border-hairline p-3 sm:flex-row sm:items-center">
       <input ref={roleInput} aria-label="Role" placeholder="Role, e.g. Data analyst" value={role} required
@@ -33,53 +35,6 @@ function NewScout({ initialRole }: { initialRole: string }) {
         {create.isPending ? "Starting…" : "Run"}
       </button>
       {create.error && <p role="alert" className="m-0 text-red">{create.error.message}</p>}
-    </form>
-  );
-}
-
-function planLine(plan: Record<string, unknown> | null | undefined) {
-  const titles = Array.isArray(plan?.titles) ? (plan.titles as string[]).join(", ") : "";
-  const days = typeof plan?.window_days === "number" ? `last ${plan.window_days} days` : "";
-  const web = plan?.web_search ? "web search on" : "company boards only";
-  return `Plan: ${[titles, days, web].filter(Boolean).join(" · ")}.`;
-}
-
-function NeedsYou({ item }: { item: InboxItem }) {
-  const pause = item.pause;
-  const questions = pause?.questions ?? {};
-  const [answers, setAnswers] = useState<Record<string, string>>(
-    Object.fromEntries(Object.keys(questions).map((key) => [key, ""])));
-  const [place, setPlace] = useState<Place>({ label: "", id: null });
-  const answer = useAnswer();
-  if (!pause) return null;
-  const isPlan = pause.kind === "plan";
-  const filled = isPlan || Object.keys(questions).every((key) => (key === "location" ? place.label : answers[key])?.trim());
-  return (
-    <form aria-label={`Needs you: ${item.scout.role}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const body = isPlan ? { pause_id: pause.id }
-              : { pause_id: pause.id, answers: { ...answers, ...(questions.location ? { location: place.label } : {}) },
-                  place_id: place.id };
-            answer.mutate({ runId: item.run.id, body });
-          }}
-          className="flex flex-wrap items-center gap-3 rounded-[10px] bg-sky-tint px-4 py-3">
-      <span className="section-label">Needs you</span>
-      <span className="min-w-[240px] flex-1">
-        <strong>{item.scout.role} · {item.scout.location_label}</strong>{" "}
-        <span className="text-muted">
-          {isPlan ? planLine(pause.plan) : Object.values(questions).join(" ")}
-        </span>
-      </span>
-      {Object.entries(questions).map(([key, question]) => key === "location"
-        ? <PlacePicker key={key} label={question} value={place} onChange={setPlace} className="w-full sm:w-56" />
-        : <input key={key} aria-label={question} placeholder="Your answer" value={answers[key] ?? ""} maxLength={120}
-                 onChange={(event) => setAnswers({ ...answers, [key]: event.target.value })}
-                 className="h-9 w-full rounded-lg border border-line bg-white px-3 outline-none focus:border-sky-text sm:w-56" />)}
-      <button type="submit" className={BUTTON} disabled={answer.isPending || !filled}>
-        {isPlan ? "Approve and run" : "Answer and run"}
-      </button>
-      {answer.error && <p role="alert" className="m-0 w-full text-red">{answer.error.message}</p>}
     </form>
   );
 }

@@ -3,6 +3,7 @@ import { useMe } from "@/api/hooks";
 import { AppShell } from "@/components/AppShell";
 import { Overview } from "@/pages/Overview";
 import { Placeholder } from "@/pages/Placeholder";
+import { Scout } from "@/pages/Scout";
 import { Settings } from "@/pages/Settings";
 import { SignIn } from "@/pages/SignIn";
 
@@ -14,7 +15,7 @@ function Protected() {
   const location = useLocation();
   if (me.isPending) return <p className="p-8 text-muted">Loading…</p>;
   if (!me.data) return <Navigate to="/sign-in" replace />;
-  return <AppShell me={me.data} title={TITLES[location.pathname] ?? "scour."} />;
+  return <AppShell me={me.data} title={TITLES[location.pathname] ?? (location.pathname.startsWith("/scouts/") ? "Roles" : "scour.")} />;
 }
 
 export function App() {
@@ -26,7 +27,7 @@ export function App() {
         <Route path="inbox" element={<Placeholder title="Inbox" />} />
         <Route path="runs" element={<Placeholder title="Runs" />} />
         <Route path="sources" element={<Placeholder title="Sources" />} />
-        <Route path="scouts/:id" element={<Placeholder title="Scout" />} />
+        <Route path="scouts/:id" element={<Scout />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Placeholder title="Page not found" />} />
       </Route>

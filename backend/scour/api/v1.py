@@ -102,6 +102,44 @@ class RunOut(BaseModel):
     error_message: str | None
 
 
+class ScoutRunOut(RunOut):
+    summary: RunSummaryOut
+
+
+class ScoutDetail(ScoutOut):
+    runs: list[ScoutRunOut]
+
+
+class StepOut(BaseModel):
+    seq: int
+    parent_seq: int | None
+    kind: str
+    title: str
+    actor: str
+    status: str
+    started: str | None
+    finished: str | None
+    input: Any = None
+    output: Any = None
+    reason: str | None
+    tokens_in: int | None
+    tokens_out: int | None
+    web_searches: int | None
+
+
+class FunnelStage(BaseModel):
+    stage: str
+    count: int
+
+
+class RunDetail(RunOut):
+    brief: dict[str, Any] | None
+    pause: "PauseOut | None"
+    claims: dict[str, dict[str, Any]]
+    suggestions: list[dict[str, Any]]
+    funnel: list[FunnelStage] | None
+
+
 class ScoutCreated(BaseModel):
     scout: ScoutOut
     run: RunOut | None
@@ -112,6 +150,9 @@ class PauseOut(BaseModel):
     kind: Literal["clarify", "plan"]
     questions: dict[str, str] | None = None
     plan: dict[str, Any] | None = None
+
+
+RunDetail.model_rebuild()
 
 
 class InboxItem(BaseModel):
@@ -283,7 +324,7 @@ def list_scouts(request: HTTPRequest, status: str | None = None, q: str | None =
     return items
 
 
-@router.get("/scouts/{scout_id}")
+@router.get("/scouts/{scout_id}", response_model=ScoutDetail)
 def get_scout(scout_id: str, request: HTTPRequest, user=Depends(session_user)):
     with request.app.state.sessions() as session:
         scout = owned_scout(session, scout_id, user)
@@ -362,7 +403,7 @@ def compare_runs(a: str, b: str, request: HTTPRequest, user=Depends(session_user
             "rows": [{"key": key, "a": sides[0]["claims"].get(key), "b": sides[1]["claims"].get(key)} for key in keys]}
 
 
-@router.get("/runs/{run_id}")
+@router.get("/runs/{run_id}", response_model=RunDetail)
 def get_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
     with request.app.state.sessions() as session:
         run = owned_run(session, run_id, user)
@@ -384,7 +425,7 @@ def list_runs(scout_id: str, request: HTTPRequest, user=Depends(session_user)):
         return [run_out(run) for run in runs]
 
 
-@router.get("/runs/{run_id}/steps")
+@router.get("/runs/{run_id}/steps", response_model=list[StepOut])
 def list_steps(run_id: str, request: HTTPRequest, after: int = 0, user=Depends(session_user)):
     with request.app.state.sessions() as session:
         owned_run(session, run_id, user)

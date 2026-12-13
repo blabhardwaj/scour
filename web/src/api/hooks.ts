@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type Schemas } from "./client";
 
@@ -81,4 +82,59 @@ export function useAnswer() {
       api<{ id: string; status: string }>(`/api/v1/runs/${runId}/answers`, { method: "POST", body }),
     onSuccess: refresh,
   });
+}
+
+export type ScoutDetail = Schemas["ScoutDetail"];
+export type RunDetail = Schemas["RunDetail"];
+export type Step = Schemas["StepOut"];
+
+export function useScout(id: string) {
+  return useQuery({ queryKey: ["scout", id], queryFn: () => api<ScoutDetail>(`/api/v1/scouts/${id}`) });
+}
+
+export function useRun(id: string | undefined) {
+  return useQuery({ queryKey: ["run", id], queryFn: () => api<RunDetail>(`/api/v1/runs/${id}`), enabled: Boolean(id) });
+}
+
+export function useCancelRun() {
+  const refresh = useRefreshRuns();
+  return useMutation({
+    mutationFn: (runId: string) => api<{ id: string; status: string }>(`/api/v1/runs/${runId}/cancel`, { method: "POST" }),
+    onSuccess: refresh,
+  });
+}
+
+export function useRunAgain() {
+  const refresh = useRefreshRuns();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (scoutId: string) => api<Schemas["RunOut"]>(`/api/v1/scouts/${scoutId}/runs`, { method: "POST", body: {} }),
+    onSuccess: (run) => Promise.all([refresh(), queries.invalidateQueries({ queryKey: ["scout", run.scout_id] })]),
+  });
+}
+
+export function useRunEvents(runId: string | undefined, initialStatus: string | undefined) {
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [status, setStatus] = useState(initialStatus);
+  const [generation, setGeneration] = useState(0);
+  const queries = useQueryClient();
+  useEffect(() => { setSteps([]); setStatus(initialStatus); }, [runId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!runId) return;
+    const source = new EventSource(`/api/v1/runs/${runId}/events`);
+    source.addEventListener("step", (event) => {
+      const step = JSON.parse((event as MessageEvent<string>).data) as Step;
+      setSteps((current) => current.some((item) => item.seq === step.seq) ? current
+        : [...current, step].sort((a, b) => a.seq - b.seq));
+    });
+    source.addEventListener("run.status", (event) => {
+      const data = JSON.parse((event as MessageEvent<string>).data) as { status: string };
+      setStatus(data.status);
+      source.close();
+      void Promise.all(["run", "scout", "scouts", "inbox", "health"].map((key) =>
+        queries.invalidateQueries({ queryKey: [key] })));
+    });
+    return () => source.close();
+  }, [runId, generation, queries]);
+  return { steps, status, reopen: () => { setStatus("queued"); setGeneration((n) => n + 1); } };
 }

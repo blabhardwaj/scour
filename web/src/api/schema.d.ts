@@ -568,6 +568,13 @@ export interface components {
             /** Location Label */
             location_label: string;
         };
+        /** FunnelStage */
+        FunnelStage: {
+            /** Stage */
+            stage: string;
+            /** Count */
+            count: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -690,6 +697,50 @@ export interface components {
             /** Currency */
             currency?: ("INR" | "USD") | null;
         };
+        /** RunDetail */
+        RunDetail: {
+            /** Id */
+            id: string;
+            /** Scout Id */
+            scout_id: string;
+            /** Number */
+            number: number;
+            /** Status */
+            status: string;
+            /** Trigger */
+            trigger: string;
+            /** Plan */
+            plan: {
+                [key: string]: unknown;
+            } | null;
+            /** Created */
+            created: string;
+            /** Started */
+            started: string | null;
+            /** Finished */
+            finished: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Brief */
+            brief: {
+                [key: string]: unknown;
+            } | null;
+            pause: components["schemas"]["PauseOut"] | null;
+            /** Claims */
+            claims: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Suggestions */
+            suggestions: {
+                [key: string]: unknown;
+            }[];
+            /** Funnel */
+            funnel: components["schemas"]["FunnelStage"][] | null;
+        };
         /** RunIn */
         RunIn: {
             /** Titles */
@@ -760,6 +811,33 @@ export interface components {
         ScoutCreated: {
             scout: components["schemas"]["ScoutOut"];
             run: components["schemas"]["RunOut"] | null;
+        };
+        /** ScoutDetail */
+        ScoutDetail: {
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
+            /** Location Label */
+            location_label: string;
+            /** Place Id */
+            place_id: string | null;
+            /** Seniority */
+            seniority: string | null;
+            /** Work Mode */
+            work_mode: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Archived */
+            archived: boolean;
+            /** Schedule */
+            schedule: string | null;
+            /** Created */
+            created: string;
+            /** Updated */
+            updated: string;
+            /** Runs */
+            runs: components["schemas"]["ScoutRunOut"][];
         };
         /** ScoutIn */
         ScoutIn: {
@@ -853,6 +931,34 @@ export interface components {
             /** Archived */
             archived?: boolean | null;
         };
+        /** ScoutRunOut */
+        ScoutRunOut: {
+            /** Id */
+            id: string;
+            /** Scout Id */
+            scout_id: string;
+            /** Number */
+            number: number;
+            /** Status */
+            status: string;
+            /** Trigger */
+            trigger: string;
+            /** Plan */
+            plan: {
+                [key: string]: unknown;
+            } | null;
+            /** Created */
+            created: string;
+            /** Started */
+            started: string | null;
+            /** Finished */
+            finished: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            summary: components["schemas"]["RunSummaryOut"];
+        };
         /** SignedIn */
         SignedIn: {
             /** Id */
@@ -879,6 +985,37 @@ export interface components {
             last_error: string | null;
             /** Last Checked */
             last_checked: string;
+        };
+        /** StepOut */
+        StepOut: {
+            /** Seq */
+            seq: number;
+            /** Parent Seq */
+            parent_seq: number | null;
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Actor */
+            actor: string;
+            /** Status */
+            status: string;
+            /** Started */
+            started: string | null;
+            /** Finished */
+            finished: string | null;
+            /** Input */
+            input?: unknown;
+            /** Output */
+            output?: unknown;
+            /** Reason */
+            reason: string | null;
+            /** Tokens In */
+            tokens_in: number | null;
+            /** Tokens Out */
+            tokens_out: number | null;
+            /** Web Searches */
+            web_searches: number | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1070,7 +1207,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ScoutDetail"];
                 };
             };
             /** @description Validation Error */
@@ -1265,7 +1402,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RunDetail"];
                 };
             };
             /** @description Validation Error */
@@ -1298,7 +1435,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StepOut"][];
                 };
             };
             /** @description Validation Error */
