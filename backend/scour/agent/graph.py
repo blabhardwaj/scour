@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from threading import Event
 from datetime import datetime, timezone
@@ -608,25 +609,34 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         details = state.get("detail_errors", 0)
         found, logs, failures = {}, [], []
         recorder = recorder_of(config)
-        for call in state.get("pending", []):
+        pending = state.get("pending", [])
+        stop_if_cancelled(config)
+        scope = {"deps": deps, "place": place, "window": current.window_days, "tokens": dict(tokens_)}
+
+        def fetch(call):
+            began, clock = stamp(), time.monotonic()
+            try:
+                page, error = TOOLS[call["name"]][0].invoke({**call["args"], "scope": scope}), None
+            except JobsError as failure:
+                page, error = None, failure
+            return began, page, error, round(time.monotonic() - clock, 2)
+
+        with ThreadPoolExecutor(max_workers=max(1, min(len(pending), MAX_CALLS_PER_ROUND))) as pool:
+            results = list(pool.map(fetch, pending))
+        for call, (began, page, error, seconds) in zip(pending, results):
             name, args = call["name"], call["args"]
             log = SearchCall(round=round_, tool=name, title=args["title"], page=args.get("page", 1),
                              window_days=args.get("max_age_days", current.window_days), chosen_by=call["chosen_by"])
-            stop_if_cancelled(config)
-            scope = {"deps": deps, "place": place, "window": current.window_days, "tokens": tokens_}
             label = describe(name, log.title, log.window_days, log.page)
             web = int(name == "search_web_jobs")
-            began, clock = stamp(), time.monotonic()
-            try:
-                page = TOOLS[name][0].invoke({**args, "scope": scope})
-            except JobsError as error:
+            if error is not None:
                 failures.append(error)
                 if name == "search_web_jobs":
                     sources["Google Jobs"] = str(error)
                 logs.append(log.model_copy(update={"error": str(error)}))
                 recorder.step("tool.called", f"Searched {label}: failed, {error}", status="error", started=began,
                               input={**args, "chosen_by": call["chosen_by"]}, reason=str(error), web_searches=web,
-                              output={"seconds": round(time.monotonic() - clock, 2)})
+                              output={"seconds": seconds})
                 continue
             for board in page.boards_checked:
                 sources[board] = "ok"
@@ -658,11 +668,11 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                 input={**args, "chosen_by": call["chosen_by"]}, web_searches=web,
                 output={"returned": len(page.postings), "new": new, "boards": len(page.boards_checked),
                         "dropped": len(page.dropped), "board_errors": page.board_errors,
-                        "seconds": round(time.monotonic() - clock, 2)})
+                        "seconds": seconds})
             found_by.update({key: seq for key in found if key not in found_by})
             recorder.ledger([{**row, "found_by_step": seq} for row in rows]
                             + [dropped_row(item, seq) for item in page.dropped])
-        if failures and len(failures) == len(state.get("pending", [])) and not existing:
+        if failures and len(failures) == len(pending) and not existing:
             raise failures[0]
         return {"postings": found, "found_by": found_by, "calls": logs, "page_tokens": tokens_, "sources": sources,
                 "board_errors": board_errors, "detail_errors": details, "pending": []}

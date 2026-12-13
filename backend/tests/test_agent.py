@@ -333,3 +333,33 @@ def test_one_tool_call_per_reply_still_fills_a_round_up_to_four():
     first = [call for call in values["calls"] if call.round == 0 and not call.error]
     assert len(first) == 4 and all(call.chosen_by == "model" for call in first)
     assert model.tool_requests == 4
+
+
+def test_calls_in_one_round_run_at_the_same_time():
+    import threading
+    import time as clock
+
+    class SlowBoards(FakeBoards):
+        def __init__(self, postings):
+            super().__init__(postings)
+            self.active = self.most = 0
+            self.lock = threading.Lock()
+
+        def collect(self, query, place=None):
+            with self.lock:
+                self.active += 1
+                self.most = max(self.most, self.active)
+            clock.sleep(0.2)
+            with self.lock:
+                self.active -= 1
+            return super().collect(query, place)
+
+    boards = SlowBoards([posting(i) for i in range(20)])
+    titles = {"title_variants": ["Business data analyst", "Reporting analyst"], "use_web_search": False, "rationale": "x"}
+    model = FakeModel(structured={"PlanDraft": titles}, tool_rounds=[[("search_company_boards", {"title": title, "max_age_days": 30})
+                                                                      for title in ("Data analyst", "Business data analyst", "Reporting analyst")]])
+    graph, _ = start(fake_deps(model, boards))
+    values = resume(graph)
+    assert boards.most > 1
+    assert [call.title for call in values["calls"] if not call.error][:3] == ["Data analyst", "Business data analyst",
+                                                                              "Reporting analyst"]
