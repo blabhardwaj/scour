@@ -1,5 +1,6 @@
 import asyncio
 import json
+from typing import Literal
 from uuid import uuid4
 
 from datetime import datetime, timedelta, timezone
@@ -10,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from scour.agent.intake import Request
+from scour.analysis.suggestions import Suggestion
 from scour.api.auth import Login, Registration, login_account, logout_account, register_account, session_user
 from scour.db.models import RUN_STATUSES, Brief, Claim, Posting, Run, Scout, SourceStatus, Step, Usage, User
 from scour.runs.service import now
@@ -32,6 +34,10 @@ class ScoutIn(BaseModel):
 class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     titles: list[str] | None = Field(default=None, max_length=6)
+    window_days: int | None = Field(default=None, ge=7, le=90)
+    web_search: bool | None = None
+    drop_preference: Literal["seniority", "work_mode"] | None = None
+    from_suggestion: Suggestion.model_fields["key"].annotation | None = None
 
 
 def run_out(run):
@@ -164,7 +170,12 @@ def create_run(scout_id: str, request: HTTPRequest, payload: RunIn | None = None
         scout = owned_scout(session, scout_id, user)
         if scout.archived:
             raise HTTPException(409, "Restore this scout before running it.")
-    return run_out(request.app.state.runs.create(scout_id, titles=payload.titles if payload else None))
+    payload = payload or RunIn()
+    overrides = {key: value for key, value in payload.model_dump(include={"titles", "window_days", "web_search"})
+                 .items() if value is not None}
+    return run_out(request.app.state.runs.create(
+        scout_id, trigger="suggestion" if payload.from_suggestion else "user", titles=payload.titles,
+        overrides=overrides, drop_preference=payload.drop_preference, from_suggestion=payload.from_suggestion))
 
 
 def claims_of(session, run_id):
@@ -200,6 +211,7 @@ def get_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
         pause = request.app.state.runs.pause(run) if run.status == "needs_input" else None
         return {**run_out(run), "brief": brief.brief if brief else None, "pause": pause,
                 "claims": claims_of(session, run_id),
+                "suggestions": ((brief.brief if brief else None) or {}).get("suggestions", []),
                 "funnel": (applied.output or {}).get("funnel") if applied else None}
 
 

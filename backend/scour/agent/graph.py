@@ -24,6 +24,7 @@ from scour.sources import (GENERIC_WORDS, Ashby, GoogleJobs, Greenhouse, JobPage
 from scour.places import PLACES, normalise, resolve_exact
 from scour.trace.ledger import dropped_row, funnel, judge, ledger_id, posting_row, unknown_preferences
 from scour.trace.recorder import recorder_of
+from scour.analysis.suggestions import Suggestion, suggest
 from scour.analysis.brief import BatchResult, MarketBrief, RunFacts, build_brief, extract_batch, redact
 from scour.sources.base import DESCRIPTION_LIMIT
 
@@ -116,6 +117,7 @@ class ResearchResult(BaseModel):
     plan: SearchPlan
     calls: list[SearchCall]
     brief: MarketBrief | None = None
+    suggestions: list[Suggestion] = Field(default_factory=list)
 
 
 def merge_or_reset(old, new):
@@ -227,6 +229,24 @@ def unique_titles(titles, role, limit):
             seen.add(title.casefold())
             result.append(title)
     return result[:limit]
+
+
+def apply_overrides(plan, overrides, request, web_available):
+    if not overrides:
+        return plan, ""
+    update, notes = {}, []
+    if titles := unique_titles(overrides.get("titles") or [], request.role, 6):
+        update["titles"] = titles
+        notes.append("titles " + ", ".join(titles))
+    if window := overrides.get("window_days"):
+        update["window_days"] = max(7, min(90, int(window)))
+        notes.append(f"{update['window_days']} days")
+    if overrides.get("web_search") is not None:
+        update["web_search"] = bool(overrides["web_search"]) and web_available
+        notes.append("web search " + ("on" if update["web_search"] else "off"))
+    if not update:
+        return plan, ""
+    return plan.model_copy(update={**update, "drafted_by": "user"}), " The run asked for " + ", ".join(notes) + "."
 
 
 def call_key(tool_name, title, window, page):
@@ -388,6 +408,9 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
             titles=titles, window_days=30, web_search=web and (draft.use_web_search if draft else True),
             rationale=(draft.rationale[:300] if draft else "Search the requested title on every available source."),
             drafted_by="model" if draft else "rules")
+        drafted, override_note = apply_overrides(drafted, config.get("configurable", {}).get("overrides"), request,
+                                                 web)
+        quota_note += override_note
         recorder_of(config).step(
             "plan.drafted", f"Drafted the plan: {', '.join(titles)}, {drafted.window_days} days, "
             f"web search {'on' if drafted.web_search else 'off'}", actor="model" if draft else "rule",
@@ -750,6 +773,8 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                       for p in postings],
             plan=current, calls=state.get("calls", []), brief=brief)
         recorder = recorder_of(config)
+        web_available = deps.web_enabled() and recorder.web_searches_this_month() < WEB_MONTHLY_STOP
+        result.suggestions = suggest(brief, current, request, recorder.fate_counts(), web_available)
         recorder.step("metrics.computed", f"Computed figures from {len(postings)} ads: outlook {brief.hiring_outlook}",
                       actor="rule", output={"matched": len(postings), "with_pay": result.with_pay,
                                             "outlook": brief.hiring_outlook, "claims": len(brief.claims)})

@@ -43,14 +43,18 @@ class RunService:
         self.lock = Lock()
         self.cancels = {}
 
-    def create(self, scout_id, trigger="user", titles=None):
+    def create(self, scout_id, trigger="user", titles=None, overrides=None, drop_preference=None,
+               from_suggestion=None):
         with self.sessions.begin() as session:
             scout = session.get(Scout, scout_id)
             approval = session.get(User, scout.owner).require_plan_approval
             number = (session.scalar(select(func.max(Run.number)).where(Run.scout_id == scout_id)) or 0) + 1
             run_id = str(uuid4())
+            request = snapshot(scout) | ({drop_preference: None} if drop_preference else {})
             run = Run(id=run_id, scout_id=scout_id, number=number, status="queued", trigger=trigger,
-                      request_snapshot={**snapshot(scout), "titles": titles, "require_plan_approval": approval},
+                      request_snapshot={**request, "titles": titles, "require_plan_approval": approval,
+                                        "overrides": overrides or {}, "dropped_preference": drop_preference,
+                                        "from_suggestion": from_suggestion},
                       plan=None, graph_thread_id=run_id, created=now())
             session.add(run)
         self.pool.submit(self.execute, run_id)
@@ -82,7 +86,8 @@ class RunService:
             cancel = self.cancels.setdefault(run.id, Event())
         settings = run.request_snapshot
         return config_for(run.graph_thread_id, self.recorder(run.id), cancel=cancel, titles=settings.get("titles"),
-                          require_plan_approval=bool(settings.get("require_plan_approval")))
+                          require_plan_approval=bool(settings.get("require_plan_approval")),
+                          overrides=settings.get("overrides") or {})
 
     def execute(self, run_id):
         self.guarded(run_id, None)
