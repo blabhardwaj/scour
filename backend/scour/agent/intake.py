@@ -1,9 +1,11 @@
 from typing import Literal
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from scour.places import PLACES, normalise
+from scour.trace.recorder import recorder_of
 
 BROAD_ROLES = {"engineer", "developer", "analyst", "manager", "consultant", "associate", "specialist",
                "designer", "any", "unsure"}
@@ -42,9 +44,11 @@ def rule_questions(request, history):
     return questions
 
 
-def clarify(state):
+def clarify(state, config: RunnableConfig):
     replies = interrupt(state["questions"])
     values = {k: replies[k] for k in state["questions"]}
+    recorder_of(config).step("clarify.answered", "Answered: " + "; ".join(f"{k} {v}" for k, v in values.items()),
+                             actor="user", input=values)
     data = {**state["request"].model_dump(), **values}
     if "location" in values:
         data["place_id"] = replies.get("place_id")

@@ -10,6 +10,7 @@ from scour.agent.intake import Request
 from scour.analysis.brief import markdown
 from scour.db.models import Brief, Run, Scout
 from scour.sources import JobsError
+from scour.trace.recorder import TraceRecorder
 
 log = logging.getLogger("scour.runs")
 REQUEST_FIELDS = ("role", "location_label", "place_id", "seniority", "work_mode", "currency")
@@ -24,13 +25,14 @@ def snapshot(scout):
             "seniority": scout.seniority, "work_mode": scout.work_mode, "currency": scout.currency}
 
 
-def config_for(run_id):
-    return {"configurable": {"thread_id": run_id}}
+def config_for(run_id, recorder=None):
+    return {"configurable": {"thread_id": run_id, **({"recorder": recorder} if recorder else {})}}
 
 
 class RunService:
-    def __init__(self, sessions, graph, workers=2):
+    def __init__(self, sessions, graph, workers=2, publish=None):
         self.sessions = sessions
+        self.publish = publish
         self.graph = graph
         self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scour-run")
 
@@ -58,29 +60,35 @@ class RunService:
             run = self.update(run_id, status="running", started=now())
             require_model_key()
             values = {key: value for key, value in run.request_snapshot.items() if key != "titles"}
-            config = config_for(run.graph_thread_id)
+            config = config_for(run.graph_thread_id, self.recorder(run_id))
             self.graph.invoke({"request": Request.model_validate(values)}, {**config, "max_concurrency": 3})
             self.advance(run_id, config, run.request_snapshot.get("titles"))
         except JobsError as error:
-            self.update(run_id, status="failed", finished=now(), error_code=str(error.status_code),
-                        error_message=str(error))
+            self.fail(run_id, str(error.status_code), str(error))
         except Exception:
             log.exception("Run %s failed", run_id)
-            self.update(run_id, status="failed", finished=now(), error_code="internal",
-                        error_message="The run stopped because of an internal error.")
+            self.fail(run_id, "internal", "The run stopped because of an internal error.")
+
+    def recorder(self, run_id):
+        return TraceRecorder(self.sessions, run_id, self.publish)
+
+    def fail(self, run_id, code, message):
+        self.update(run_id, status="failed", finished=now(), error_code=code, error_message=message)
+        self.recorder(run_id).step("run.finished", f"Run failed: {message}", status="error", reason=message,
+                                   output={"status": "failed", "error_code": code})
 
     def advance(self, run_id, config, titles=None):
         state = self.graph.get_state(config)
         kinds = [pause.value.get("kind") if isinstance(pause.value, dict) else None for pause in state.interrupts]
         if "plan" in kinds:
-            run_search(self.graph, config, titles)
+            run_search(self.graph, config, titles, approved_by="rule")
             state = self.graph.get_state(config)
         elif state.interrupts:
             self.update(run_id, status="needs_input")
             return
         if state.values.get("status") == "edit":
-            self.update(run_id, status="failed", finished=now(), error_code="unclear_request",
-                        error_message="The request is still unclear after two rounds of questions. Edit it and run again.")
+            self.fail(run_id, "unclear_request",
+                      "The request is still unclear after two rounds of questions. Edit it and run again.")
             return
         result = state.values["result"]
         with self.sessions.begin() as session:
@@ -89,6 +97,8 @@ class RunService:
             run.status, run.finished = "done", now()
             session.merge(Brief(run_id=run_id, schema_version=0, brief=result.model_dump(mode="json"),
                                 markdown=markdown(result.brief, result.evidence) if result.brief else ""))
+        config["configurable"]["recorder"].step("run.finished", f"Run finished: {result.matched} ads in the brief",
+                                                output={"status": "done", "matched": result.matched})
 
     def recover(self):
         with self.sessions.begin() as session:

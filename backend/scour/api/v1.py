@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from scour.agent.intake import Request
 from scour.api.auth import session_user
-from scour.db.models import Brief, Run, Scout
+from scour.db.models import Brief, Run, Scout, Step
 from scour.runs.service import now
 
 router = APIRouter(prefix="/api/v1")
@@ -89,3 +89,17 @@ def list_runs(scout_id: str, request: HTTPRequest, user=Depends(session_user)):
         owned_scout(session, scout_id, user)
         runs = session.scalars(select(Run).where(Run.scout_id == scout_id).order_by(Run.number.desc())).all()
         return [run_out(run) for run in runs]
+
+
+@router.get("/runs/{run_id}/steps")
+def list_steps(run_id: str, request: HTTPRequest, after: int = 0, user=Depends(session_user)):
+    with request.app.state.sessions() as session:
+        owned_run(session, run_id, user)
+        steps = session.scalars(select(Step).where(Step.run_id == run_id, Step.seq > after).order_by(Step.seq)).all()
+        return [step_out(step) for step in steps]
+
+
+def step_out(step):
+    return {key: getattr(step, key) for key in ("seq", "parent_seq", "kind", "title", "actor", "status", "started",
+                                                 "finished", "input", "output", "reason", "tokens_in", "tokens_out",
+                                                 "web_searches")}

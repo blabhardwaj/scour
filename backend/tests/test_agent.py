@@ -6,6 +6,7 @@ from langgraph.types import Command
 from scour.agent.graph import MAX_WEB_CALLS, build_graph, groq_failure, run_search
 from scour.agent.intake import Request
 from scour.sources import JobPage, JobsError
+from scour.trace.recorder import MemoryRecorder
 from conftest import FakeBoards, FakeModel, NOW, fake_deps, posting
 
 BENGALURU = Request(role="Data analyst", location="Bengaluru, Karnataka, India", place_id="1277333")
@@ -215,3 +216,25 @@ def test_run_needs_a_groq_key(monkeypatch):
     with pytest.raises(JobsError, match="GROQ_API_KEY"):
         run_search(graph, CONFIG)
     assert NOW
+
+
+def test_trace_records_rejections_broadening_and_clarification():
+    recorder = MemoryRecorder()
+    config = {"configurable": {"thread_id": "traced", "recorder": recorder}}
+    model = FakeModel(structured={"PlanDraft": {"title_variants": [], "use_web_search": False, "rationale": "x"}},
+                      tool_rounds=[[("search_company_boards", {"title": "Data analyst", "max_age_days": 30}),
+                                    ("search_company_boards", {"title": "Chef", "max_age_days": 30})]])
+    graph = build_graph(deps=fake_deps(model, FakeBoards([posting(1, days=2)])))
+    graph.invoke({"request": Request(role="Data analyst", location="Texas")}, config)
+    graph.invoke(Command(resume={"location": "Austin, Texas, United States", "place_id": "4671654"}), config)
+    graph.invoke(Command(resume={"approved": True, "titles": None}), config)
+    kinds = [step["kind"] for step in recorder.steps]
+    assert kinds[:5] == ["request.understood", "clarify.asked", "clarify.answered", "request.understood",
+                         "plan.drafted"]
+    assert recorder.steps[1]["status"] == "waiting" and recorder.steps[2]["actor"] == "user"
+    assert recorder.steps[5]["kind"] == "plan.approved" and recorder.steps[5]["actor"] == "user"
+    rejected = next(step for step in recorder.steps if step["kind"] == "tool.rejected")
+    assert rejected["title"] == "Rejected company boards for 'Chef', 30 days: title not in the approved plan"
+    assert kinds.count("broaden.chosen") == 2 and kinds.count("round.checked") == 3
+    assert all(step["actor"] == "rule" for step in recorder.steps if step["kind"] == "broaden.chosen")
+    assert kinds[-2:] == ["metrics.computed", "brief.written"]

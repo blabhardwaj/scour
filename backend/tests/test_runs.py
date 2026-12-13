@@ -88,3 +88,33 @@ def test_restart_marks_orphaned_runs(tmp_path, monkeypatch):
     assert runs["lost"].status == "failed" and runs["lost"].error_code == "server_restarted"
     assert runs["paused"].status == "needs_input"
     assert runs["waiting"].status == "needs_input"
+
+
+def test_an_offline_run_records_the_expected_trace(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        client.post("/api/register", json={"name": "A", "email": "a@example.test", "password": "offline password"})
+        run = client.post("/api/v1/scouts", json={"role": "Data analyst", "location_label": "Bengaluru"}).json()["run"]
+        assert wait_for(client, run["id"])["status"] == "done"
+        steps = client.get(f"/api/v1/runs/{run['id']}/steps").json()
+        assert [step["seq"] for step in steps] == list(range(1, len(steps) + 1))
+        assert [(step["kind"], step["actor"], step["status"]) for step in steps] == [
+            ("request.understood", "rule", "ok"),
+            ("plan.drafted", "model", "ok"),
+            ("plan.approved", "rule", "ok"),
+            ("tool.proposed", "model", "ok"),
+            ("tool.called", "system", "ok"),
+            ("tool.called", "system", "ok"),
+            ("tool.called", "system", "ok"),
+            ("round.checked", "rule", "ok"),
+            ("filter.applied", "rule", "ok"),
+            ("skills.batch", "model", "ok"),
+            ("skills.batch", "model", "ok"),
+            ("metrics.computed", "rule", "ok"),
+            ("brief.written", "model", "ok"),
+            ("run.finished", "system", "ok"),
+        ]
+        titles = [step["title"] for step in steps]
+        assert titles[0] == "Understood the request: Data analyst in Bengaluru, Karnataka, India"
+        assert titles[6].startswith("Searched Google Jobs for 'Data analyst', page 1: 10 ads,")
+        assert sum(step["web_searches"] for step in steps) == 1
+        assert client.get(f"/api/v1/runs/{run['id']}/steps", params={"after": 12}).json()[0]["kind"] == "brief.written"
