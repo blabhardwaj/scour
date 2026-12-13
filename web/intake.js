@@ -305,7 +305,7 @@ function displayBrief(brief) {
   document.querySelector("#brief-outlook").textContent = brief.hiring_outlook;
   document.querySelector("#brief-reason").textContent =
     brief.outlook_confidence + " confidence. " + brief.outlook_reason;
-  document.querySelector("#brief-summary").textContent = brief.summary;
+  document.querySelector("#brief-summary").textContent = brief.summary.replace(/\s*\[\[[a-z0-9_.\-]+\]\]/g, "");
   const demand = document.querySelector("#brief-demand");
   demand.textContent = brief.recent_7_days.count + " of " + brief.matched_postings +
     " postings appeared in the last seven days · " + brief.recent_7_days.confidence;

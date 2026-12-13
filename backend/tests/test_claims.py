@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from scour.analysis.brief import BatchResult, build_brief, markdown
+from scour.analysis.brief import BatchResult, build_brief, grounded, markdown, plain_text
 from scour.analysis.claims import numbers_of
 from scour.sources import PayRange
 from test_market_brief import NOW, facts, listing
@@ -98,3 +98,12 @@ def test_three_disclosed_figures_are_listed_as_values_not_a_band():
     evidence = [SimpleNamespace(title=j.title, employer=j.company, location=j.location, source=j.source, via=None,
                                 published=j.created, date_estimated=False, undated=False, url=j.url) for j in postings]
     assert "- USD 85,000–95,000 per year · [2](#posting-2)" in markdown(brief, evidence)
+
+
+def test_the_template_summary_cites_a_claim_for_every_number():
+    pay = PayRange(currency="USD", interval="1 YEAR", minimum=1_000, maximum=2_000)
+    few_paid = build_brief([listing(i, pay if i < 2 else None) for i in range(6)], facts(), {}, [], now=NOW)
+    for brief in (sample_brief()[1], few_paid):
+        claims = {claim.key: claim for claim in brief.claims}
+        assert brief.written_by == "template" and brief.cited and grounded(brief.summary, claims)
+        assert "[[" not in plain_text(brief.summary)

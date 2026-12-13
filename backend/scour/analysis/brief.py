@@ -12,13 +12,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from scour.agent.llm import structured
 from scour.analysis.channels import COMPANY_SITE, channel_of
-from scour.analysis.claims import Claim, ClaimBook, Confidence
+from scour.analysis.claims import Claim, ClaimBook, Confidence, numbers_of
 from scour.analysis.skills import canonical, found_in
 from scour.analysis.titles import group_titles
 
 Outlook = Literal["Favourable", "Competitive", "Hard to fill"]
 EXCERPT_LIMIT = 600
 PAY_VALUES_LIMIT = 20
+CITATION = re.compile(r"\s*\[\[([a-z0-9_.\-]+)\]\]")
 PERIOD_WORDS = {"1 YEAR": "year", "1 HOUR": "hour", "1 MONTH": "month"}
 
 
@@ -118,6 +119,7 @@ class MarketBrief(BaseModel):
     seniority: dict[str, int] = Field(default_factory=dict)
     claims: list[Claim] = Field(default_factory=list)
     claim_keys: dict[str, str] = Field(default_factory=dict)
+    cited: list[str] = Field(default_factory=list)
 
 
 def confidence(count, denominator, *, partial=False, capped=False) -> Confidence:
@@ -239,26 +241,49 @@ def allowed_numbers(values):
     return allowed
 
 
-def write_text(model, facts_json, template, allowed, meter=None):
+def plain_text(text):
+    return " ".join(CITATION.sub("", text).split())
+
+
+def cited_numbers(claims, keys):
+    numbers = set()
+    for key in keys:
+        claim = claims[key]
+        numbers |= numbers_of(claim)
+        if claim.numerator is not None and claim.denominator:
+            numbers.add(round(100 * claim.numerator / claim.denominator))
+    return allowed_numbers(numbers) | {7.0}
+
+
+def grounded(text, claims):
+    keys = CITATION.findall(text)
+    if any(key not in claims for key in keys):
+        return False
+    return numbers_in(plain_text(text)) <= cited_numbers(claims, keys)
+
+
+def write_text(model, facts_json, template, claims, meter=None):
     if model is None:
         return template, "template"
     try:
         text = structured(model, BriefText, meter=meter, messages=[
             ("system", "You write the summary of a hiring market brief for a customer success manager. "
-             "Use only the facts provided. Every number you write must appear in the facts. Do not add "
+             "Use only the claims provided. After every number, cite the claim it comes from as [[claim key]], "
+             "for example '42 [[demand.ads]] ads'. Every number must belong to a claim you cite. Do not add "
              "percentages that are not given. Summary: two or three plain sentences about demand, pay and skills "
              "for this role and location, naming the main limitation. outlook_reason: one sentence explaining "
-             "the given outlook. Do not change the outlook."),
+             "the given outlook, citing [[outlook]] and any claim whose number it uses. Do not change the outlook."),
             ("human", facts_json),
         ])
     except (APIConnectionError, APIStatusError, ValueError, TypeError):
         return template, "template"
     if not isinstance(text, BriefText):
         return template, "template"
-    sentences = len(re.findall(r"[.!?](\s|$)", text.summary.strip()))
-    if not 1 < sentences <= 3 or len(text.summary) > 700 or len(text.outlook_reason) > 300:
+    summary = plain_text(text.summary)
+    sentences = len(re.findall(r"[.!?](\s|$)", summary.strip()))
+    if not 1 < sentences <= 3 or len(summary) > 700 or len(plain_text(text.outlook_reason)) > 300:
         return template, "template"
-    if not (numbers_in(text.summary) | numbers_in(text.outlook_reason)) <= allowed:
+    if not (grounded(text.summary, claims) and grounded(text.outlook_reason, claims)):
         return template, "template"
     return text, "model"
 
@@ -482,30 +507,28 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
     if facts.currency and facts.currency != {"us": "USD", "in": "INR"}[facts.country]:
         notes.append(f"Pay is reported in the market currency. No conversion to {facts.currency} was made.")
     notes.append("The pay band is the middle half of range midpoints for one currency and pay period.")
-    skill_text = ", ".join(f"{item.label} ({item.count} of {skill_postings})" for item in skills[:3])
+    skill_text = ", ".join(f"{item.label} ({item.count} of {skill_postings}) [[{key}]]"
+                           for item, key in zip(skills[:3], skill_keys))
     template_summary = (
-        f"We found {count} matching {facts.role} ads from {plural(employers, 'employer')} in {facts.location} over "
-        f"{facts.window_days} days, {recent.count} of them in the last week. "
-        + (f"Pay disclosed in {pay_count} ads gives a band of {describe_band(band)}. " if band else
-           f"Only {pay_count} of {count} ads ({rate}%) disclosed pay, too few for a band. ")
+        f"We found {count} [[demand.ads]] matching {facts.role} ads from {plural(employers, 'employer')} "
+        f"[[demand.employers]] in {facts.location} over {facts.window_days} days [[scope.window_days]], "
+        f"{recent.count} of them in the last week [[demand.recent_7d]]. "
+        + (f"Pay disclosed in {pay_count} ads [[pay.disclosed_share]] gives a band of {describe_band(band)} "
+           "[[pay.band]]. " if band else
+           f"Only {pay_count} of {count} ads ({rate}%) disclosed pay [[pay.disclosed_share]], too few for a band. ")
         + (f"The most requested skills were {skill_text}." if skills else "Skill evidence was too thin to rank.")
         if count else
-        f"No matching {facts.role} ads were found in {facts.location} across {len(facts.sources)} sources. "
+        f"No matching {facts.role} ads were found in {facts.location} in the searched sources [[demand.ads]]. "
         "There is not enough evidence for pay or skill recommendations."
     )
     facts_json = json.dumps({
-        "role": facts.role, "location": facts.location, "window_days": facts.window_days,
-        "matching_ads": count, "employers": employers, "posted_last_7_days": recent.count,
-        "top_employers": [[item.label, item.count] for item in top],
-        "ads_with_pay": pay_count, "pay_disclosure_percent": rate,
-        "pay_band": band.model_dump(exclude={"evidence", "confidence"}) if band else None,
-        "pay_figures_too_few_for_a_band": [describe_value(item) for item in pay_values],
-        "skills_from_ads": skill_postings, "top_skills": [[item.label, item.count] for item in skills[:5]],
-        "outlook": hiring, "outlook_rule": rule_reason, "limitations": notes[:4],
+        "role": facts.role, "location": facts.location, "outlook": hiring, "outlook_rule": rule_reason,
+        "limitations": notes[:4],
+        "claims": [claim.model_dump(include={"key", "label", "value", "unit", "numerator", "denominator"})
+                   for claim in claims.values()],
     })
-    allowed = allowed_numbers(book.numbers()) | {7.0}
     text, author = write_text(model if count else None, facts_json,
-                              BriefText(summary=template_summary, outlook_reason=rule_reason), allowed, meter)
+                              BriefText(summary=template_summary, outlook_reason=rule_reason), claims, meter)
     keys = {"window_days": "scope.window_days", "matched_postings": "demand.ads",
             "analysed_postings": "skills.analysed", "skill_postings": "skills.analysed",
             "employers": "demand.employers", "recent_7_days.count": "demand.recent_7d",
@@ -528,7 +551,8 @@ def build_brief(postings, facts: RunFacts, batches: dict[int, BatchResult], anal
         recent_7_days=recent.model_copy(update={"label": "Published in the last seven days"}),
         top_employers=top, skills=skills, skill_postings=skill_postings, fallback_batches=failed,
         pay_reported=pay_count, pay_band=band, pay_values=pay_values, hiring_outlook=hiring,
-        outlook_confidence=claims["outlook"].confidence, outlook_reason=text.outlook_reason, summary=text.summary,
+        outlook_confidence=claims["outlook"].confidence, outlook_reason=plain_text(text.outlook_reason),
+        summary=text.summary, cited=sorted(set(CITATION.findall(text.summary + text.outlook_reason))),
         written_by=author, recommended_title=value("title.recommended") if "title.recommended" in claims else None,
         recommended_pay=describe_band(band) if band or not pay_values else
         "Too few for a band: " + "; ".join(describe_value(item) for item in pay_values[:3]),
@@ -548,7 +572,7 @@ def markdown(brief, evidence):
 
     lines = [
         f"# {safe(brief.role)} in {safe(brief.location)}", "",
-        safe(brief.summary), "", "## Hiring outlook", "",
+        safe(plain_text(brief.summary)), "", "## Hiring outlook", "",
         f"**{brief.hiring_outlook}** ({brief.outlook_confidence} confidence). {safe(brief.outlook_reason)}", "",
         "## Demand", "",
         f"{brief.matched_postings} matching postings from {brief.employers} employers over {brief.window_days} days.",

@@ -35,9 +35,6 @@ class ClaimBook:
             key, n = f"{base}-{n}", n + 1
         return key
 
-    def numbers(self):
-        return set().union(*(numbers_of(claim) for claim in self.claims.values()))
-
 
 def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", str(text).casefold()).strip("-")[:60] or "unnamed"
