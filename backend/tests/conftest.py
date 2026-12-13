@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import json
 from types import SimpleNamespace
 
+from langchain_core.messages import AIMessage
 import pytest
 
 from scour import sources as jobs
@@ -23,12 +24,14 @@ def isolated(monkeypatch):
 
 
 class FakeModel:
-    def __init__(self, structured=None, tool_rounds=None):
+    def __init__(self, structured=None, tool_rounds=None, one_call_per_reply=False):
         self.structured = {name: list(value) if isinstance(value, list) else value
                            for name, value in (structured or {}).items()}
         self.tool_rounds = list(tool_rounds or [])
         self.prompts = []
         self.bound = []
+        self.one_call_per_reply = one_call_per_reply
+        self.tool_requests = 0
 
     def with_structured_output(self, schema, **config):
         assert config.get("method") == "json_schema" and config.get("strict") is True
@@ -37,8 +40,6 @@ class FakeModel:
         class Runner:
             def invoke(self, messages):
                 model.prompts.append((schema.__name__, messages))
-                if schema.__name__ == "RoundCalls" and "RoundCalls" not in model.structured:
-                    return model.round_calls(schema, messages, config)
                 answer = model.structured.get(schema.__name__)
                 if isinstance(answer, list):
                     answer = answer.pop(0) if answer else None
@@ -55,16 +56,28 @@ class FakeModel:
 
         return Runner()
 
-    def round_calls(self, schema, messages, config):
-        self.bound.append(json.loads(messages[-1][1])["tools_available"])
-        calls = self.tool_rounds.pop(0) if self.tool_rounds else []
-        if isinstance(calls, Exception):
-            raise calls
-        parsed = schema(calls=[{"tool": name, "title": args.get("title", ""), "max_age_days": args.get("max_age_days", 30),
-                                "page": args.get("page", 1)} for name, args in calls])
-        if config.get("include_raw"):
-            return {"raw": SimpleNamespace(usage_metadata=USAGE), "parsed": parsed, "parsing_error": None}
-        return parsed
+    def bind_tools(self, tools, **config):
+        model = self
+        model.bound.append([tool.name for tool in tools])
+        queue = None
+
+        class Runner:
+            def invoke(self, messages):
+                nonlocal queue
+                model.tool_requests += 1
+                model.prompts.append(("tools", messages))
+                if queue is None:
+                    queue = model.tool_rounds.pop(0) if model.tool_rounds else []
+                    if isinstance(queue, Exception):
+                        raise queue
+                    queue = list(queue)
+                take = queue[:1] if model.one_call_per_reply else list(queue)
+                del queue[:len(take)]
+                return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": f"call_{model.tool_requests}_{n}"}
+                                                         for n, (name, args) in enumerate(take)],
+                                 usage_metadata={**USAGE, "total_tokens": 120})
+
+        return Runner()
 
 
 def posting(index, title="Data analyst", company=None, days=1, snippet="Python and SQL reporting.", pay=None,

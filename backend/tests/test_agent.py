@@ -302,6 +302,34 @@ def test_monthly_web_limit_stops_web_calls_and_says_why():
 def test_model_steps_carry_token_counts():
     recorder, _, _ = run_with_quota(0, [[("search_web_jobs", {"title": "Data analyst", "page": 1})]])
     tokens = {step["kind"]: (step.get("tokens_in", 0), step.get("tokens_out", 0)) for step in recorder.steps}
-    assert tokens["plan.drafted"] == (100, 20) and tokens["tool.proposed"] == (100, 20)
+    assert tokens["plan.drafted"] == (100, 20) and tokens["tool.proposed"] == (200, 40)
     assert tokens["round.checked"] == (0, 0) and tokens["metrics.computed"] == (0, 0)
     assert recorder.web_searches_this_month() == 1
+
+
+def test_search_tools_are_bound_and_hide_the_injected_scope():
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+    from scour.agent.graph import search_company_boards, search_web_jobs
+    boards = convert_to_openai_tool(search_company_boards)["function"]["parameters"]["properties"]
+    web = convert_to_openai_tool(search_web_jobs)["function"]["parameters"]["properties"]
+    assert set(boards) == {"title", "max_age_days"} and set(web) == {"title", "page"}
+    model = FakeModel(structured={"PlanDraft": {"title_variants": [], "use_web_search": False, "rationale": "x"}},
+                      tool_rounds=[[("search_company_boards", {"title": "Data analyst", "max_age_days": 30})]])
+    graph, _ = start(fake_deps(model, FakeBoards([posting(i) for i in range(20)])))
+    resume(graph)
+    assert model.bound == [["search_company_boards"]]
+    asked = [messages for kind, messages in model.prompts if kind == "tools"]
+    assert any(getattr(message, "type", "") == "tool" for message in asked[-1])
+
+
+def test_one_tool_call_per_reply_still_fills_a_round_up_to_four():
+    titles = {"title_variants": ["Business data analyst", "Reporting analyst"], "use_web_search": False,
+              "rationale": "x"}
+    round_ = [("search_company_boards", {"title": title, "max_age_days": days})
+              for title in ("Data analyst", "Business data analyst", "Reporting analyst") for days in (30, 20)]
+    model = FakeModel(structured={"PlanDraft": titles}, tool_rounds=[round_], one_call_per_reply=True)
+    graph, _ = start(fake_deps(model, FakeBoards([posting(i) for i in range(20)])))
+    values = resume(graph)
+    first = [call for call in values["calls"] if call.round == 0 and not call.error]
+    assert len(first) == 4 and all(call.chosen_by == "model" for call in first)
+    assert model.tool_requests == 4

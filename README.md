@@ -36,7 +36,6 @@ It's built with LangGraph and LangChain. The model makes the real decisions: whi
 | Ads come from 59 employer boards (17 Ashby, 37 Greenhouse, 5 Lever) and Google Jobs. Counts are the ads found, not every vacancy in the market and not how many candidates there are | More sources whose terms allow this use |
 | LinkedIn, Indeed and Naukri ads come only through Google Jobs on SerpApi. The free plan gives 250 searches a month. scour. stops at 240 and uses at most 6 per run | A paid plan, if the project ever needs one |
 | Counts and pay use every relevant ad, but the model reads at most 48 ads per run for skills (4 batches of 12, in parallel). With 200 ads the skill counts come from a sample, and the brief says so | Raise the cap with a cheaper model for skill reading |
-| Groq's `openai/gpt-oss-120b` returns only one native tool call per request. So the model proposes each round of calls as structured output (`RoundCalls`) that names the tools, instead of through `bind_tools`. The two `@tool` functions are still the code that runs, but they are not bound to the model | Bind the tools again with a model that returns parallel tool calls |
 | No long-term memory yet. Preferences like currency aren't remembered across runs through a LangGraph `Store` | Add a `Store` for per-user defaults |
 | Places cover India and the United States only, from bundled GeoNames data | Add more countries |
 | The new dashboard has the overview, the two pauses and settings. The brief, evidence, run trace, inbox and sources pages are still being built. Until then the brief comes from the API (`/api/v1/runs/{id}/brief.md` or `.json`) | Finish those pages |
@@ -73,7 +72,7 @@ flowchart TD
 | `clarify` | You | Pauses with `interrupt()`. The answers come back with `Command(resume=...)` on the same thread |
 | `plan` | Model | Drafts title variants, the date window (7 to 90 days), target and minimum ad counts, and whether to use web search |
 | `review` | You, if plan review is on | A second `interrupt()`. You approve the plan before anything is fetched |
-| `agent` | Model | Proposes 2 to 4 tool calls for this round. Code checks each one: approved titles only, the window limit, the web search budget. Rejected calls are logged. If the model fails, rule-based calls are used and marked as fallback |
+| `agent` | Model | The two search tools are `@tool` functions bound to the model with `bind_tools`. The model makes 2 to 4 tool calls for this round. Groq's model returns one call per reply, so the node asks again (up to 4 times), telling the model each earlier call is queued, until it stops calling. Code checks each call: approved titles only, the window limit, the web search budget. Rejected calls are logged. If the model fails, rule-based calls are used and marked as fallback |
 | `tools` | Code | Runs the calls in parallel, removes duplicate ads and records what each call added |
 | `enough?` | Rule | A conditional edge: enough relevant ads go on, too few go to `broaden`, at most twice |
 | `broaden` | Model | Picks one way to widen: a longer window, more titles, or turning on web search. The place and the role never change silently, and every widening goes into the brief's notes |

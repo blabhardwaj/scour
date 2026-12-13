@@ -3,6 +3,8 @@ from hashlib import sha1
 import json
 from types import SimpleNamespace
 
+from langchain_core.messages import AIMessage
+
 from scour.agent.graph import Deps
 from scour.analysis.brief import BriefText, Mentions, SkillBatch
 from scour.analysis.skills import found_in
@@ -21,6 +23,12 @@ BROAD_ROLES = {"engineer", "manager", "analyst", "developer", "designer", "consu
 def usage(messages, answer):
     prompt = sum(len(str(text)) for _, text in messages) // 4
     return SimpleNamespace(usage_metadata={"input_tokens": prompt, "output_tokens": len(str(answer)) // 4 + 1})
+
+
+def tokens(messages, answer):
+    prompt = sum(len(str(message)) for message in messages) // 4
+    out = len(str(answer)) // 4 + 1
+    return {"input_tokens": prompt, "output_tokens": out, "total_tokens": prompt + out}
 
 
 def seed(*parts):
@@ -86,6 +94,21 @@ class ScriptedModel:
 
         return Runner()
 
+    def bind_tools(self, tools, **config):
+        model, names = self, {tool.name for tool in tools}
+
+        class Runner:
+            def invoke(self, messages):
+                model.prompts.append(("tools", messages))
+                if any(isinstance(message, AIMessage) for message in messages):
+                    return AIMessage(content="", usage_metadata=tokens(messages, ""))
+                data = json.loads(next(text for role, text in (m for m in messages if isinstance(m, tuple))
+                                       if role == "human"))
+                calls = model.calls(names, data)
+                return AIMessage(content="", tool_calls=calls, usage_metadata=tokens(messages, calls))
+
+        return Runner()
+
     def answer(self, schema, data):
         name = schema.__name__
         if name == "Clarity":
@@ -99,11 +122,6 @@ class ScriptedModel:
         if name == "Broadening":
             return schema(action="widen_window", new_titles=[], window_days=min(90, data["window_days"] * 2),
                           reason="Offline mode: more days add older fake ads.")
-        if name == "RoundCalls":
-            return schema(calls=[{"tool": call["name"], "title": call["args"]["title"],
-                                  "max_age_days": call["args"].get("max_age_days", data["plan_window_days"]),
-                                  "page": call["args"].get("page", 1)}
-                                 for call in self.calls(set(data["tools_available"]), data)])
         if name == "SkillBatch":
             return SkillBatch(postings=[Mentions(posting_id=item["posting_id"], skills=found_in(item["excerpt"]))
                                         for item in data])

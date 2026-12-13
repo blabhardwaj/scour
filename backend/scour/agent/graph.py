@@ -8,6 +8,7 @@ from typing import Annotated, Any, Callable, Literal, TypedDict
 
 import httpx
 from groq import APIConnectionError, APIStatusError, APITimeoutError, RateLimitError
+from langchain_core.messages import ToolMessage
 from langchain_core.tools import InjectedToolArg, tool
 from langchain_groq import ChatGroq
 from langchain_core.runnables import RunnableConfig
@@ -61,19 +62,6 @@ class SearchPlan(BaseModel):
     web_search: bool
     rationale: str
     drafted_by: Literal["model", "rules", "user"]
-
-
-class ProposedCall(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    tool: Literal["search_company_boards", "search_web_jobs"]
-    title: str
-    max_age_days: int
-    page: int
-
-
-class RoundCalls(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    calls: list[ProposedCall]
 
 
 class Broadening(BaseModel):
@@ -224,6 +212,27 @@ def search_web_jobs(title: str, page: int, scope: Annotated[dict, InjectedToolAr
 
 TOOLS = {"search_company_boards": (search_company_boards, BoardArgs),
          "search_web_jobs": (search_web_jobs, WebArgs)}
+QUEUED = ("Queued. It runs in parallel with this round's other calls once you stop. Make another different call, "
+          "or reply without a tool call when this round has enough calls.")
+
+
+def propose_calls(model, tools, messages, meter):
+    bound, messages, proposed = model.bind_tools(tools), list(messages), []
+    while len(proposed) < MAX_CALLS_PER_ROUND:
+        try:
+            reply = bound.invoke(messages)
+        except (APIConnectionError, APIStatusError, ValueError, TypeError):
+            if not proposed:
+                raise
+            break
+        meter.add(reply)
+        calls = reply.tool_calls or []
+        if not calls:
+            break
+        proposed += [{"name": call["name"], "args": call["args"]} for call in calls]
+        messages += [reply, *(ToolMessage(QUEUED, tool_call_id=call.get("id") or f"call_{len(proposed)}_{n}")
+                              for n, call in enumerate(calls))]
+    return proposed[:MAX_CALLS_PER_ROUND]
 
 
 def clean_title(value, role):
@@ -458,19 +467,16 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
         meter = Meter()
         if model is not None:
             try:
-                response = structured(model, RoundCalls, meter=meter, messages=[
-                    ("system", "You choose job-search tool calls for a hiring market brief. Use only approved titles "
-                     "and only the tools listed as available. search_company_boards takes title and max_age_days "
-                     "(never above the plan window; set page to 1). search_web_jobs takes title and page (set "
-                     "max_age_days to the plan window). The location is fixed by the tools. Do not repeat a call "
-                     f"already made. Return two to {MAX_CALLS_PER_ROUND} calls for this round; they run in parallel. "
-                     "Company boards cover about 60 technology employers only. If search_web_jobs is available, call "
-                     "it in the first round for the main title, and again for other titles or the next page whenever "
-                     "earlier calls added few new postings. Web search has limited quota, so do not repeat it once "
-                     "enough postings are found."),
+                proposed = propose_calls(model, tools, meter=meter, messages=[
+                    ("system", "You choose job-search tool calls for a hiring market brief. Call the tools to pick "
+                     f"this round's searches: two to {MAX_CALLS_PER_ROUND} calls, which run in parallel. Use only "
+                     "approved titles. max_age_days is never above the plan window. The location is fixed by the "
+                     "tools. Do not repeat a call already made. Company boards cover about 60 technology employers "
+                     "only. If search_web_jobs is available, call it in the first round for the main title, and "
+                     "again for other titles or the next page whenever earlier calls added few new postings. Web "
+                     "search has limited quota, so do not repeat it once enough postings are found."),
                     ("human", json.dumps({
                         "role": state["request"].role, "location": state["request"].location,
-                        "tools_available": [tool.name for tool in tools],
                         "approved_titles": current.titles, "plan_window_days": current.window_days,
                         "target_postings": current.target, "relevant_postings_so_far": found, "round": round_,
                         "web_calls_left": MAX_WEB_CALLS - sum(call.tool == "search_web_jobs" and not call.error
@@ -479,9 +485,6 @@ def build_graph(checkpointer=None, deps: Deps | None = None):
                                                                     "returned", "new", "error"}) for call in calls],
                     })),
                 ])
-                proposed = [{"name": call.tool, "args": {"title": call.title, "max_age_days": call.max_age_days}
-                             if call.tool == "search_company_boards" else {"title": call.title, "page": call.page}}
-                            for call in response.calls]
             except (APIConnectionError, APIStatusError, ValueError, TypeError):
                 proposed = []
         recorder = recorder_of(config)
