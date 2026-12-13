@@ -1,4 +1,5 @@
 import { Activity, Globe, Inbox, ListFilter, Search } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useInbox, type Me } from "@/api/hooks";
 import { cn } from "@/lib/cn";
@@ -18,6 +19,17 @@ function initials(name: string) {
 export function AppShell({ me, title }: { me: Me; title: string }) {
   const navigate = useNavigate();
   const waiting = useInbox().data?.length ?? 0;
+  const command = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && command.current?.offsetParent) {
+        event.preventDefault();
+        command.current.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <div className="flex h-screen overflow-hidden">
       <nav aria-label="Main" className="flex w-[68px] shrink-0 flex-col items-center gap-1 border-r border-hairline bg-white py-3">
@@ -51,8 +63,9 @@ export function AppShell({ me, title }: { me: Me; title: string }) {
           }}>
           <label className="flex h-9 w-full items-center gap-2 rounded-lg border border-line px-3 text-muted">
             <Search size={14} aria-hidden="true" />
-            <input name="role" aria-label="Scout a role" placeholder="Scout a role… e.g. “data analyst in Pune, remote”"
+            <input ref={command} name="role" aria-label="Scout a role" aria-keyshortcuts="Control+K Meta+K" placeholder="Scout a role… e.g. “data analyst in Pune, remote”"
                    className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted" />
+            <kbd aria-hidden="true" className="hidden font-sans text-[10px] text-muted lg:inline">Ctrl K</kbd>
             </label>
           </form>
         </header>

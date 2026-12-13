@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useDialog } from "@/lib/useDialog";
 import { X } from "lucide-react";
 import type { Posting, RunDetail } from "@/api/hooks";
 import type { Schemas } from "@/api/client";
@@ -32,13 +32,7 @@ function Ad({ posting }: { posting: Posting }) {
 
 export function ClaimDrawer({ claimKey, claim, kept, funnel, onClose, onTrace }:
   { claimKey: string; claim: Claim; kept: Posting[]; funnel: RunDetail["funnel"]; onClose: () => void; onTrace: () => void }) {
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    close.current?.focus();
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const dialog = useDialog<HTMLElement>(onClose);
   const ids = new Set(claim.posting_ids);
   const counted = kept.filter((posting) => ids.has(posting.id));
   const others = kept.filter((posting) => !ids.has(posting.id));
@@ -53,14 +47,14 @@ export function ClaimDrawer({ claimKey, claim, kept, funnel, onClose, onTrace }:
   return (
     <div className="fixed inset-0 z-30 flex justify-end">
       <button type="button" aria-label="Close" tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-white/60" />
-      <aside role="dialog" aria-modal="true" aria-labelledby="drawer-title"
+      <aside ref={dialog} role="dialog" aria-modal="true" aria-labelledby="drawer-title"
              className="relative flex h-full w-full max-w-[460px] flex-col gap-5 overflow-y-auto border-l border-hairline bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="section-label">Evidence lens</p>
             <h2 id="drawer-title" className="m-0 mt-1 text-lg font-semibold">{claim.label}{value ? `: ${value}` : ""}</h2>
           </div>
-          <button ref={close} type="button" onClick={onClose} aria-label="Close the evidence lens"
+          <button data-autofocus type="button" onClick={onClose} aria-label="Close the evidence lens"
                   className="grid size-8 place-items-center rounded-lg border border-line hover:bg-hover"><X size={15} /></button>
         </div>
         <div className="flex items-start gap-4">
