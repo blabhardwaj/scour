@@ -160,6 +160,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All Runs */
+        get: operations["all_runs_api_v1_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/steps": {
         parameters: {
             query?: never;
@@ -615,6 +632,44 @@ export interface components {
             drop_preference?: ("seniority" | "work_mode") | null;
             /** From Suggestion */
             from_suggestion?: ("add_title_variant" | "widen_window" | "enable_web_search" | "drop_preference" | "pay_rarely_disclosed") | null;
+        };
+        /** RunListItem */
+        RunListItem: {
+            /** Id */
+            id: string;
+            /** Scout Id */
+            scout_id: string;
+            /** Number */
+            number: number;
+            /** Status */
+            status: string;
+            /** Trigger */
+            trigger: string;
+            /** Plan */
+            plan: {
+                [key: string]: unknown;
+            } | null;
+            /** Created */
+            created: string;
+            /** Started */
+            started: string | null;
+            /** Finished */
+            finished: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            summary: components["schemas"]["RunSummaryOut"];
+            /** Role */
+            role: string;
+            /** Location Label */
+            location_label: string;
+            /** Tokens */
+            tokens: number;
+            /** Web Searches */
+            web_searches: number;
+            /** Steps */
+            steps: number;
         };
         /** RunOut */
         RunOut: {
@@ -1293,6 +1348,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    all_runs_api_v1_runs_get: {
+        parameters: {
+            query?: {
+                status?: ("queued" | "running" | "needs_input" | "done" | "partial" | "failed" | "cancelled") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunListItem"][];
                 };
             };
             /** @description Validation Error */

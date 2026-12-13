@@ -4,6 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { Inbox } from "@/pages/Inbox";
 import { Overview } from "@/pages/Overview";
 import { Placeholder } from "@/pages/Placeholder";
+import { Runs } from "@/pages/Runs";
 import { RunTrace } from "@/pages/RunTrace";
 import { Scout } from "@/pages/Scout";
 import { Settings } from "@/pages/Settings";
@@ -28,7 +29,7 @@ export function App() {
       <Route element={<Protected />}>
         <Route index element={<Overview />} />
         <Route path="inbox" element={<Inbox />} />
-        <Route path="runs" element={<Placeholder title="Runs" />} />
+        <Route path="runs" element={<Runs />} />
         <Route path="sources" element={<Sources />} />
         <Route path="scouts/:id" element={<Scout />} />
         <Route path="runs/:id" element={<RunTrace />} />

@@ -44,6 +44,16 @@ export function useScouts() {
   });
 }
 
+export type RunItem = Schemas["RunListItem"];
+
+export function useRuns(status: string) {
+  return useQuery({
+    queryKey: ["runs", status],
+    queryFn: () => api<RunItem[]>(`/api/v1/runs?limit=100${status ? `&status=${status}` : ""}`),
+    refetchInterval: (query) => query.state.data?.some((run) => ACTIVE.has(run.status)) ? 3000 : false,
+  });
+}
+
 export function useInbox() {
   return useQuery({ queryKey: ["inbox"], queryFn: () => api<InboxItem[]>("/api/v1/inbox"), refetchInterval: 5000 });
 }

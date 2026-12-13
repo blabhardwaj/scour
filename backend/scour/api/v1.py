@@ -106,6 +106,14 @@ class ScoutRunOut(RunOut):
     summary: RunSummaryOut
 
 
+class RunListItem(ScoutRunOut):
+    role: str
+    location_label: str
+    tokens: int
+    web_searches: int
+    steps: int
+
+
 class ScoutDetail(ScoutOut):
     runs: list[ScoutRunOut]
 
@@ -479,6 +487,24 @@ def get_run(run_id: str, request: HTTPRequest, user=Depends(session_user)):
                 "claims": claims_of(session, run_id),
                 "suggestions": ((brief.brief if brief else None) or {}).get("suggestions", []),
                 "funnel": (applied.output or {}).get("funnel") if applied else None}
+
+
+@router.get("/runs", response_model=list[RunListItem])
+def all_runs(request: HTTPRequest, status: Literal[RUN_STATUSES] | None = None,
+             limit: int = Query(default=50, ge=1, le=200), user=Depends(session_user)):
+    spend = (select(Step.run_id, func.sum(Step.tokens_in + Step.tokens_out).label("tokens"),
+                    func.sum(Step.web_searches).label("web"), func.count().label("steps"))
+             .group_by(Step.run_id).subquery())
+    query = (select(Run, Scout, Brief, spend.c.tokens, spend.c.web, spend.c.steps)
+             .join(Scout, Scout.id == Run.scout_id).outerjoin(Brief, Brief.run_id == Run.id)
+             .outerjoin(spend, spend.c.run_id == Run.id).where(Scout.owner == user["id"]))
+    if status:
+        query = query.where(Run.status == status)
+    with request.app.state.sessions() as session:
+        rows = session.execute(query.order_by(Run.created.desc()).limit(limit)).all()
+        return [{**run_out(run), "summary": run_summary(run, brief), "role": scout.role,
+                 "location_label": scout.location_label, "tokens": tokens or 0, "web_searches": web or 0,
+                 "steps": steps or 0} for run, scout, brief, tokens, web, steps in rows]
 
 
 @router.get("/scouts/{scout_id}/runs")

@@ -41,7 +41,7 @@ def owned_requests(scout_id, run_id, other_id, pause_id):
 OPEN = {("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/logout")}
 LISTS = {("GET", "/api/v1/scouts"), ("POST", "/api/v1/scouts"), ("GET", "/api/v1/inbox"),
          ("GET", "/api/v1/health/sources"), ("GET", "/api/v1/me"), ("PATCH", "/api/v1/me"),
-         ("GET", "/api/v1/places")}
+         ("GET", "/api/v1/places"), ("GET", "/api/v1/runs")}
 
 
 def v1_routes(client):
@@ -156,3 +156,21 @@ def test_sign_up_cookie_and_scout_input_checks(tmp_path, monkeypatch):
         assert client.patch(scout_url, json={"location_label": "Dallas", "place_id": austin["id"]}).status_code == 422
         assert client.patch(scout_url, json={"role": "  "}).status_code == 422
         assert client.get(scout_url).json()["location_label"] == austin["label"]
+
+
+def test_runs_list_spans_scouts_with_spend_and_only_shows_your_own(tmp_path, monkeypatch):
+    with offline_client(tmp_path, monkeypatch) as client:
+        register(client, "a@example.test")
+        scout, done = first_scout(client)
+        paused = paused_run(client)
+        runs = client.get("/api/v1/runs").json()
+        assert [run["id"] for run in runs] == [paused["id"], done["id"]]
+        first = runs[1]
+        assert first["role"] == "Data analyst" and first["summary"]["ads"] == done["brief"]["brief"]["matched_postings"]
+        assert first["tokens"] > 0 and first["web_searches"] > 0 and first["steps"] > 5
+        assert [run["id"] for run in client.get("/api/v1/runs?status=needs_input").json()] == [paused["id"]]
+        assert len(client.get("/api/v1/runs?limit=1").json()) == 1
+        assert client.get("/api/v1/runs?status=maybe").status_code == 422
+        client.post("/api/v1/auth/logout")
+        register(client, "b@example.test")
+        assert client.get("/api/v1/runs").json() == []
