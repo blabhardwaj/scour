@@ -17,19 +17,20 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from scour import REPO as ROOT
+from scour import REPO as ROOT, fake_mode
 from scour.agent.graph import SERIALIZED_TYPES, Deps, ResearchResult, build_graph, run_search
 from scour.agent.intake import Request
 from scour.sources import JobsError
 from scour.places import suggest
 from scour.analysis.brief import markdown
+from scour.fake import offline_deps
 from scour.api.store import database, initialise, matches, now, password_digest, token_digest
 
 
 load_dotenv(ROOT / ".env")
 COOKIE = "scour_session"
 SESSION_SECONDS = 7 * 86400
-DEPS = Deps()
+DEPS = offline_deps() if fake_mode() else Deps()
 
 
 @asynccontextmanager

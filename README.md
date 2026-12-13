@@ -19,6 +19,8 @@ Accounts, sessions and LangGraph checkpoints use SQLite files under the ignored 
 
 Sign-in, location selection and clarification work offline. To run research, set `GROQ_API_KEY` in your local `.env` before starting Uvicorn. Keep `.env.example` free of credentials.
 
+To run the whole app with no keys and no network calls, set `SCOUR_FAKE_SOURCES=1`. Job sources and the model are then replaced by offline fakes that make up ads for any title and place. Every brief made this way is demo data.
+
 ## Review the two paths
 
 1. Enter **Software engineer**, select **Bengaluru, Karnataka, India**, and review the scope. The request goes straight to **Run search**.

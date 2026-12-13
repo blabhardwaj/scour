@@ -14,6 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from scour import fake_mode
 from scour.agent.intake import Request, clarify, rule_questions
 from scour.sources import (GENERIC_WORDS, Ashby, GoogleJobs, Greenhouse, JobPage, JobPosting, JobQuery, JobsError, Lever,
                            PayRange, search_boards, serpapi_key, title_matches, tokens)
@@ -262,7 +263,7 @@ def groq_failure(error):
 
 
 def run_search(graph, config, titles=None):
-    if not os.getenv("GROQ_API_KEY", "").strip():
+    if not os.getenv("GROQ_API_KEY", "").strip() and not fake_mode():
         raise JobsError("Set GROQ_API_KEY in the local environment before running a search.")
     state = graph.get_state(config)
     settings = {**config, "max_concurrency": 3}
