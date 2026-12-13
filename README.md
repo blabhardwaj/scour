@@ -1,55 +1,186 @@
-# scour.
+<p align="center">
+  <img src="web/public/favicon.svg" width="72" alt="scour. logo">
+</p>
 
-Local hiring research workspace. Create an account to save searches, resume clarification, edit the scope and archive or restore older requests. Run a reviewed scope to save matching evidence from Ashby and Greenhouse. The search starts at 30 days and can widen to 60 days for sparse results. The dashboard shows a market brief with demand, pay coverage, verified skills, an outlook and numbered posting evidence. Download the saved brief as JSON or Markdown. For saved evidence from an older build, run the search again to generate a brief.
+<h1 align="center">scour.</h1>
 
-## Run locally
+<p align="center"><i>How hard is this role to hire for, and what does the evidence say?</i></p>
 
-Use Python 3.12. From the checkout in PowerShell, run
+---
 
-~~~powershell
-py -3.12 -m venv .venv
-uv pip install --python .venv\Scripts\python.exe -e "backend[dev]"
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-.venv\Scripts\python.exe -m uvicorn scour.api.main:app --host 127.0.0.1 --port 8502
-~~~
+## 1. About scour.
 
-Open http://127.0.0.1:8502 and create an account with a password of at least 12 characters. Choose a city or region from the suggestions to save its country and region with the request. The bundled GeoNames data covers India and the United States and requires no API key. See [location data attribution](backend/scour/data/README.md). Submitted requests persist in Saved searches. The status filter lets you find and restore archived searches. A page reload clears unsubmitted inputs.
+Before a hiring campaign starts, someone has to answer the same questions for every role: how many employers are hiring for it, what they pay, which skills they ask for and how hard it will be to fill. Today that takes hours by hand and is rarely backed by evidence anyone can check.
 
-Accounts, sessions and LangGraph checkpoints use SQLite files under the ignored .local directory. Set SCOUR_DATA_DIR to use a different private directory. Use a single Uvicorn worker for this local implementation. Before any shared deployment, configure HTTPS and secure cookies with SCOUR_SECURE_COOKIE=1, persistent storage and login protection. Accounts currently have individual workspaces without invitations or role permissions.
+scour. is a hiring market research agent. I give it a role and a place, for example "Data analyst, Bengaluru". It asks me if something is unclear, plans a search, collects real job ads and writes a short market brief. Every number in the brief links back to the job ads it came from.
 
-Sign-in, location selection and clarification work offline. To run research, set `GROQ_API_KEY` in your local `.env` before starting Uvicorn. Keep `.env.example` free of credentials.
+It's built with LangGraph and LangChain. The model makes the real decisions: which job titles to search, which tools to call and how to widen a search that found too little. Plain Python checks each of those decisions, computes every number and keeps a record of every step, so a run can be traced afterwards.
 
-To run the whole app with no keys and no network calls, set `SCOUR_FAKE_SOURCES=1`. Job sources and the model are then replaced by offline fakes that make up ads for any title and place. Every brief made this way is demo data.
+## 2. Features
 
-## Review the two paths
+| You do this | You get this |
+|---|---|
+| Type a role and pick a city | A run starts. The model plans title variants, a date window and whether to use web search |
+| Give a vague request, like "Engineer, Texas" | The run pauses and asks 1 to 3 questions. Answer them and it resumes where it stopped |
+| Turn on plan review in Settings | Each run also pauses after planning, so you can approve the titles and window before any search |
+| Wait for the run | It searches employer job boards and Google Jobs. If it finds too few ads, it widens the search at most twice and says so in the brief |
+| Open the brief | Demand, top employers, pay band (median and middle 50%), share of ads with pay, top skills, job board mix and one hiring outlook: Favourable, Competitive or Hard to fill |
+| Check any number | Each number is a claim with its formula and the ads behind it |
+| Look at the run's history | Every step is recorded with who decided it (model, rule or you), why, and what went in and out |
+| Download the brief | JSON and Markdown |
 
-1. Enter **Software engineer**, select **Bengaluru, Karnataka, India**, and review the scope. The request goes straight to **Run search**.
-2. Enter **Engineer**, select **Texas, United States**, and review the scope. Answer the role and location questions with **Software engineer** and **Austin, Texas, United States**. Then run the search.
+**What it doesn't do yet (known limitations)**
 
-Open the saved brief from the dashboard. Numbered references jump to the underlying postings. Download either format from the brief. Board coverage and pay availability vary between runs. A failed rerun leaves the last saved brief available.
+| Limit | What I'd do next |
+|---|---|
+| Ads come from 59 employer boards (17 Ashby, 37 Greenhouse, 5 Lever) and Google Jobs. Counts are the ads found, not every vacancy in the market and not how many candidates there are | More sources whose terms allow this use |
+| LinkedIn, Indeed and Naukri ads come only through Google Jobs on SerpApi. The free plan gives 250 searches a month. scour. stops at 240 and uses at most 6 per run | A paid plan, if the project ever needs one |
+| Counts and pay use every relevant ad, but the model reads at most 48 ads per run for skills (4 batches of 12, in parallel). With 200 ads the skill counts come from a sample, and the brief says so | Raise the cap with a cheaper model for skill reading |
+| Groq's `openai/gpt-oss-120b` returns only one native tool call per request. So the model proposes each round of calls as structured output (`RoundCalls`) that names the tools, instead of through `bind_tools`. The two `@tool` functions are still the code that runs, but they are not bound to the model | Bind the tools again with a model that returns parallel tool calls |
+| No long-term memory yet. Preferences like currency aren't remembered across runs through a LangGraph `Store` | Add a `Store` for per-user defaults |
+| Places cover India and the United States only, from bundled GeoNames data | Add more countries |
+| The new dashboard has the overview, the two pauses and settings. The brief, evidence, run trace, inbox and sources pages are still being built. Until then the brief comes from the API (`/api/v1/runs/{id}/brief.md` or `.json`) | Finish those pages |
+| It runs as one local process on SQLite and isn't deployed | Private hosting with secure cookies |
 
-## Layout
+## 3. How the agent works
 
-The Python package is in `backend/scour` (`agent`, `sources`, `analysis`, `api`, `data`), with tests in `backend/tests` and settings in `backend/pyproject.toml`. The current browser UI is in `web/`.
+![The roles overview](docs/images/overview.png)
 
-## Assessment materials
+The whole run is one LangGraph `StateGraph`:
 
-- [Two live sample briefs](samples/README.md)
-- [One-page technical write-up](WRITEUP.md)
+```mermaid
+flowchart TD
+  start([start]) --> assess
+  assess -- unclear --> clarify
+  clarify -- "pause: 1 to 3 questions, resume with answers" --> assess
+  assess -- "still unclear after 2 rounds" --> stop([stop: edit the request])
+  assess -- clear --> plan
+  plan --> review
+  review -- "pause if plan review is on" --> agent
+  agent --> tools
+  tools -- enough ads --> select
+  tools -- "too few, at most 2 times" --> broaden
+  broaden --> agent
+  select -- "Send, one batch of 12 ads each" --> skills
+  select -- "no ad text to read" --> write_brief
+  skills --> write_brief
+  write_brief --> brief([market brief])
+```
 
-## Test
+| Node | Who decides | What it does |
+|---|---|---|
+| `assess` | Rules, then the model | Resolves the place, then checks the role and the place. A word like "Engineer" or a whole state like "Texas" needs a question |
+| `clarify` | You | Pauses with `interrupt()`. The answers come back with `Command(resume=...)` on the same thread |
+| `plan` | Model | Drafts title variants, the date window (7 to 90 days), target and minimum ad counts, and whether to use web search |
+| `review` | You, if plan review is on | A second `interrupt()`. You approve the plan before anything is fetched |
+| `agent` | Model | Proposes 2 to 4 tool calls for this round. Code checks each one: approved titles only, the window limit, the web search budget. Rejected calls are logged. If the model fails, rule-based calls are used and marked as fallback |
+| `tools` | Code | Runs the calls in parallel, removes duplicate ads and records what each call added |
+| `enough?` | Rule | A conditional edge: enough relevant ads go on, too few go to `broaden`, at most twice |
+| `broaden` | Model | Picks one way to widen: a longer window, more titles, or turning on web search. The place and the role never change silently, and every widening goes into the brief's notes |
+| `select` | Rule | Records the fate of every ad (kept, wrong title, wrong place, too old and so on) and splits ad text into batches |
+| `skills` | Model | Runs once per batch through the `Send` API. Each skill must be found in the ad it's credited to. A failed batch falls back to keyword matching |
+| `write_brief` | Code, then model | Python computes every number. The model writes the 2 to 4 sentence summary, citing claim keys. The summary is kept only if every number in it is one of the computed facts. Otherwise a template is used and the reason is recorded |
 
-~~~powershell
-cd backend
-..\.venv\Scripts\python.exe -m pytest -q
-~~~
+**State.** The state is a typed `TypedDict` (`Scout` in [graph.py](backend/scour/agent/graph.py)). The main fields are `request` (role, place, seniority, work mode, currency), `questions` and `question_history` for the pause, `plan` and `approved_plan`, `round` and `broadened` for the retry loop, `calls` and `postings` (reducers that add up across rounds), `selected` and `analysed`, `batches` (filled by the parallel `skills` nodes) and `result`. A SQLite checkpointer stores each thread, so a paused run resumes on the same thread, even after a server restart.
 
-## Check provider access
+**Numbers.** The agent never makes up a number. Demand, pay and skill counts are computed in Python from the ads. Confidence follows fixed thresholds: High needs at least 30 ads and 80% coverage, Medium at least 10 ads and 50% coverage, anything less is Low. The pay band needs at least 5 comparable ads in one currency and period. With fewer, the brief says "Too few published" and lists the values it did find. The outlook is always exactly one of Favourable, Competitive or Hard to fill, with a one-line reason and a confidence tag.
 
-Run the probe for boards, web, groq or all. Boards require no credentials; web needs `SERPAPI_API_KEY` and groq needs `GROQ_API_KEY`.
+**Failures.** Job board errors, timeouts and SerpApi rate limits are recorded per source and the run carries on with what it has. A model answer that doesn't match its Pydantic schema is rejected and the step falls back to rules, and the trace says so. Internal run errors are also sent to my bug tracker when `KEEPSAKE_URL` and `KEEPSAKE_HOOK_TOKEN` are set.
 
-~~~powershell
-.venv\Scripts\python.exe -m scour.probe all
-~~~
+## 4. Technologies used
 
-The Ashby check reports coverage and field counts for Bengaluru and Austin from seven configured public employer boards. These counts describe the checked sample. The adapter does not estimate regional market totals. The Groq check uses an empty synthetic result to verify tool calling and strict schema output in separate calls. The probe prints no credentials, raw listings or provider error bodies.
+| Part | What I used | Why |
+|---|---|---|
+| Agent | LangGraph, LangChain, langchain-groq | The graph, the two pauses, the `Send` batches and the checkpointer |
+| Model | Groq, `openai/gpt-oss-120b` by default | Free tier, fast, and supports strict JSON schema output |
+| Job data | Ashby, Greenhouse and Lever public job boards, and Google Jobs through SerpApi | The boards need no key. SerpApi is the only allowed route to LinkedIn, Indeed and Naukri ads. No site is scraped |
+| API | FastAPI, Pydantic, SQLAlchemy 2, Alembic, SQLite | Typed routes and responses. Runs happen in a background worker and stream progress over server-sent events |
+| Dashboard | React 19, TypeScript (strict), Vite, Tailwind CSS 4, TanStack Query, React Router | API types are generated from the OpenAPI schema, so the frontend can't drift from the backend |
+| Places | GeoNames, bundled ([attribution](backend/scour/data/README.md)) | Place suggestions with no key and no network call |
+| Tests | pytest, with a fake model and fake job boards | No test calls a real API |
+
+## 5. Setup
+
+You need Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 22 or newer, and a [Groq API key](https://console.groq.com/keys). A [SerpApi key](https://serpapi.com/) is optional; without it, scour. searches only the employer boards.
+
+```bash
+git clone https://github.com/blabhardwaj/scour.git
+cd scour
+uv venv --python 3.12 .venv
+uv pip install --python .venv/Scripts/python.exe -e "backend[dev]"
+cp .env.example .env
+cd web && npm install && npm run build && cd ..
+```
+
+On macOS or Linux the Python path is `.venv/bin/python` instead of `.venv/Scripts/python.exe`.
+
+Then fill in `.env`:
+
+| Setting | Meaning |
+|---|---|
+| `GROQ_API_KEY` | Your Groq key. Needed to run research, unless fake mode is on |
+| `GROQ_MODEL` | Any Groq model with strict JSON schema output. Default `openai/gpt-oss-120b` |
+| `SERPAPI_API_KEY` | Optional. Turns on the Google Jobs tool |
+| `SCOUR_FAKE_SOURCES` | `1` runs everything offline with fake job ads and a scripted model. Every brief made this way is demo data |
+| `KEEPSAKE_URL`, `KEEPSAKE_HOOK_TOKEN` | Optional. Sends internal run errors to a keepsake team |
+| `SCOUR_DATA_DIR` | Optional. Where the SQLite files go. Default `.local/` |
+| `SCOUR_SECURE_COOKIE` | `1` marks the session cookie as HTTPS only. Use it behind HTTPS |
+
+Keys stay in `.env`, which is ignored by Git. `.env.example` has no secrets.
+
+## 6. Run it
+
+```bash
+.venv/Scripts/python.exe -m uvicorn scour.api.main:app --host 127.0.0.1 --port 8504
+```
+
+Open http://127.0.0.1:8504 and create an account (the password needs 12 or more characters). Then try the two paths from the assessment:
+
+1. **A clear request.** Type `Data analyst`, type `Beng` in the city box, pick **Bengaluru, Karnataka, India** and press **Run**. It goes straight through.
+2. **A vague request.** Type `Engineer` and `Texas` without picking a suggestion, and press **Run**. The run pauses and asks which kind of engineer and which city. Answer `Software engineer`, pick **Austin, Texas, United States** and press **Answer and run**.
+
+To try it with no keys and no network calls, start it with `SCOUR_FAKE_SOURCES=1`.
+
+| Command | What it does |
+|---|---|
+| `cd backend && ../.venv/Scripts/python.exe -m pytest -q` | Runs the backend tests |
+| `cd web && npm run dev` | Starts the dashboard with hot reload on port 5180, sending `/api` to port 8504 |
+| `cd web && npm run build` | Type checks and builds the dashboard into `web/dist`, which FastAPI serves |
+| `cd web && npm run api-types` | Regenerates the TypeScript API types from the running server |
+| `.venv/Scripts/python.exe -m scour.probe boards` | Checks the job boards. `web` checks SerpApi and `groq` checks the model. It prints no keys |
+
+The API is under `/api/v1`, and FastAPI shows all routes at http://127.0.0.1:8504/docs. The main ones are `POST /scouts` (create a scout and start a run), `POST /runs/{id}/answers` (answer a pause), `GET /runs/{id}/events` (live progress), `GET /runs/{id}` (the brief with its claims), `GET /runs/{id}/steps` (the trace) and `GET /runs/{id}/postings` (every ad and what happened to it).
+
+## 7. Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/clarify.png" width="420" alt="The overview with a paused run asking which kind of engineer and which city, and a city suggestion list open"><br><sub>A vague request pauses and asks</sub></td>
+    <td align="center"><img src="docs/images/plan-approval.png" width="420" alt="The overview with a run waiting for plan approval, showing the planned titles, window and web search choice"><br><sub>The second pause: approve the plan</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/settings.png" width="420" alt="Settings page with the plan review switch turned on"><br><sub>Plan review in Settings</sub></td>
+    <td align="center"><img src="docs/images/phone.png" width="190" alt="The overview on a phone, with each role as a card"><br><sub>On a phone</sub></td>
+  </tr>
+</table>
+
+The overview at the top of section 3 and the phone view come from real runs on 14 December 2026. The colour strip under "Last run" shows who made each decision in the run: dark blue for the model, light blue for a rule. The two pause screenshots and Settings come from the offline fake mode, so their numbers are demo data.
+
+This is the start of a real brief from one of those runs, for Software engineer in Austin:
+
+> Demand is strong with 20 matching ads from 20 employers, of which 13 appeared in the last seven days. Pay is high, with a disclosed median salary of $177,000 per year (range $171,675–$187,000) and only 30 % of ads revealing pay. Frequently required skills include backend development (11 ads), Python (9 ads), CI/CD (7 ads) and AWS (6 ads). The main limitation is that the counts represent unique job ads, not actual vacancies or candidate supply.
+>
+> **Competitive** (Low confidence). The outlook is Competitive because 20 employers posted 20 ads in a 60‑day window, making pay and ad quality decisive
+
+## 8. Samples and write-up
+
+- [Two sample runs](samples/README.md), each with the brief as JSON and Markdown and the questions asked
+- [One-page write-up](WRITEUP.md): architecture, the pauses, failure modes and what's next
+
+Both are from the first version of scour. (13 December 2026). I'll redo them on the new platform once the brief pages are finished.
+
+The bugs I hit while building it are tracked in keepsake, my error tracker, with the cause and the fix for each one.
+
+---
+
+<p align="center">Made by Nishant Bhardwaj</p>
